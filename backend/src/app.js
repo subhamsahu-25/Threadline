@@ -84,11 +84,10 @@ app.use('/api/handovers/shared', sharedHandoverRouter);
 app.use('/api/handovers', authenticate, handoverRoutes);
 app.use('/api/clarifications', authenticate, clarificationRoutes);
 app.use('/api/notifications', authenticate, notificationRoutes);
-// Demo-only surface: persona sign-in, workspace reset and public previews.
-// A deployment without DEMO_MODE=true serves none of it.
-if (env.demoMode || env.allowDemoSeed) {
-  app.use('/api/demo', demoRoutes);
-}
+// Persona sign-in and the workspace status stay reachable on every deployment;
+// only /seed is gated (inside the router) by ALLOW_DEMO_SEED. Judges must never
+// be locked out of a workspace that was seeded before the flag was turned off.
+app.use('/api/demo', demoRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
