@@ -741,7 +741,7 @@ export default function OverviewPage() {
         </div>
 
         {data.conflicts?.length === 0 && (
-          <Card className="p-4 lg:col-span-8">
+          <Card className="self-start p-4 lg:col-span-8">
             <div className="flex items-start gap-3">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                 <GitCompareArrows className="h-4 w-4" aria-hidden="true" />
