@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { Claim, Document, Evidence, Source } from '../models/index.js';
@@ -197,10 +198,70 @@ function remainingClaimFilter(after) {
   };
 }
 
+// Reconstruction is deterministic over the claim set. The key hashes every
+// input that can change the result, so a claim edit invalidates the entry on
+// the very next request; the TTL only bounds memory for idle projects.
+const stateCache = new Map();
+const STATE_CACHE_TTL_MS = 60_000;
+const STATE_CACHE_MAX = 200;
+
+function stateFingerprint({ project, userId, claims }) {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        project: String(project._id),
+        user: String(userId),
+        status: project.status,
+        startedAt: project.startedAt,
+        targetDate: project.targetDate,
+        updatedAt: project.updatedAt,
+        claims: claims.map((claim) => [
+          String(claim._id),
+          claim.status,
+          claim.ownerName || null,
+          claim.dueAt || null,
+          claim.occurredAt || null,
+          claim.updatedAt || null,
+        ]),
+      }),
+    )
+    .digest('hex');
+}
+
+function reconstructCached(args) {
+  const key = stateFingerprint(args);
+  const hit = stateCache.get(key);
+  if (hit && Date.now() - hit.at < STATE_CACHE_TTL_MS) return hit.state;
+  const state = reconstructState({
+    project: args.project,
+    claims: args.claims,
+    staleDays: env.staleDays,
+    oldQuestionDays: env.oldQuestionDays,
+    readinessWeights: env.readinessWeights,
+  });
+  stateCache.set(key, { at: Date.now(), state });
+  if (stateCache.size > STATE_CACHE_MAX) {
+    stateCache.delete(stateCache.keys().next().value);
+  }
+  return state;
+}
+
+const countCache = new Map();
+const COUNT_CACHE_TTL_MS = 15_000;
+
 async function countVisibleClaims({ project, userId, type, sources }) {
   const visibleSourceIds = sources
     .filter((source) => sourceVisibleTo(source, project, userId))
     .map((source) => source._id);
+
+  // The list page recomputes its total on every page turn. A short-lived
+  // per-viewer cache keeps that count cheap; ingest already invalidates the
+  // state cache, and 15 seconds is short enough that a new claim shows up
+  // before anyone notices.
+  const cacheKey = `${project._id}:${userId}:${type || ''}:${visibleSourceIds.map(String).join(',')}`;
+  const cached = countCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < COUNT_CACHE_TTL_MS) return cached.total;
+
   const match = { project: project._id, retiredAt: null };
   if (type) match.type = type;
 
@@ -225,7 +286,12 @@ async function countVisibleClaims({ project, userId, type, sources }) {
     },
     { $count: 'total' },
   ]);
-  return row?.total || 0;
+  const total = row?.total || 0;
+  countCache.set(cacheKey, { at: Date.now(), total });
+  if (countCache.size > STATE_CACHE_MAX) {
+    countCache.delete(countCache.keys().next().value);
+  }
+  return total;
 }
 
 /**
@@ -348,14 +414,7 @@ export function decorateClaim(claim, citationsByClaim) {
 
 export async function buildStateForUser({ project, userId, limit = 12 }) {
   const { claims, citationsByClaim } = await loadVisibleClaims({ project, userId });
-  const staleDays = env.staleDays;
-  const state = reconstructState({
-    project,
-    claims,
-    staleDays,
-    oldQuestionDays: env.oldQuestionDays,
-    readinessWeights: env.readinessWeights,
-  });
+  const state = reconstructCached({ project, userId, claims });
   const nextActions = deriveNextActions({ state, limit });
 
   const decorated = (list) => list.map((claim) => decorateClaim(claim, citationsByClaim));

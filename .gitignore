@@ -29,7 +29,9 @@ pnpm-debug.log*
 *.tsbuildinfo
 playwright-report/
 test-results/
+test-results.json
 blob-report/
+.VSCodeCounter/
 
 # Editor / OS
 .vscode/

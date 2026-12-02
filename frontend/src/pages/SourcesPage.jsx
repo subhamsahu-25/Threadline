@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  ChevronRight,
   Clock3,
   Database,
   FileText,
@@ -25,17 +23,18 @@ import { useToast } from '../context/ToastContext.jsx';
 import { SENSITIVITY, SOURCE_KINDS } from '../lib/constants.js';
 import {
   formatBytes,
-  formatDateTime,
   formatRelative,
   pluralize,
   titleCase,
 } from '../lib/format.js';
 import { SensitivityBadge, SourceStatusBadge } from '../components/badges.jsx';
+import DocumentDrawer from '../components/sources/DocumentDrawer.jsx';
+import SourceIcon from '../components/sources/SourceIcon.jsx';
+import VisibilityFields from '../components/sources/VisibilityFields.jsx';
 import {
   Badge,
   Button,
   Card,
-  Drawer,
   EmptyState,
   ErrorState,
   Field,
@@ -50,12 +49,6 @@ import {
   Textarea,
 } from '../components/ui.jsx';
 
-const VISIBILITY_SCOPES = [
-  { value: 'project', label: 'Everyone on the project' },
-  { value: 'roles', label: 'Specific project roles' },
-  { value: 'users', label: 'Specific people' },
-];
-
 export function visibilityLabel(visibility) {
   if (!visibility || visibility.scope === 'project') return 'Everyone on the project';
   if (visibility.scope === 'roles') {
@@ -64,247 +57,6 @@ export function visibilityLabel(visibility) {
       : 'No roles selected';
   }
   return `${visibility.users?.length || 0} specific ${visibility.users?.length === 1 ? 'person' : 'people'}`;
-}
-
-export function VisibilityFields({ visibility, onChange, members = [], compact = false }) {
-  const setScope = (scope) => {
-    onChange({
-      scope,
-      roles: scope === 'roles' ? visibility.roles || [] : [],
-      users: scope === 'users' ? visibility.users || [] : [],
-    });
-  };
-  const toggleRole = (role) => {
-    const current = visibility.roles || [];
-    onChange({
-      ...visibility,
-      roles: current.includes(role) ? current.filter((entry) => entry !== role) : [...current, role],
-    });
-  };
-  const toggleUser = (userId) => {
-    const current = visibility.users || [];
-    onChange({
-      ...visibility,
-      users: current.includes(userId)
-        ? current.filter((entry) => entry !== userId)
-        : [...current, userId],
-    });
-  };
-
-  return (
-    <div className={compact ? '' : 'rounded-lg border border-line bg-slate-50/60 p-3.5'}>
-      <Field
-        label="Who can read this source?"
-        hint="Visibility is evaluated for every claim and handover item at read time."
-      >
-        <Select value={visibility.scope || 'project'} onChange={(event) => setScope(event.target.value)}>
-          {VISIBILITY_SCOPES.map((scope) => (
-            <option key={scope.value} value={scope.value}>
-              {scope.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-
-      {visibility.scope === 'roles' && (
-        <fieldset className="mt-3">
-          <legend className="mb-1.5 text-[11px] font-semibold text-ink-soft">Allowed roles</legend>
-          <div className="flex flex-wrap gap-2">
-            {['lead', 'contributor', 'observer'].map((role) => (
-              <label
-                key={role}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-white px-2.5 py-1.5 text-[11.5px] text-ink-soft"
-              >
-                <input
-                  type="checkbox"
-                  checked={(visibility.roles || []).includes(role)}
-                  onChange={() => toggleRole(role)}
-                  className="h-3.5 w-3.5 rounded border-line-strong text-brand-700 focus:ring-brand-200"
-                />
-                {titleCase(role)}
-              </label>
-            ))}
-          </div>
-          {(visibility.roles || []).length === 0 && (
-            <p className="mt-1.5 text-[11px] text-amber-700">Choose at least one role.</p>
-          )}
-        </fieldset>
-      )}
-
-      {visibility.scope === 'users' && (
-        <fieldset className="mt-3">
-          <legend className="mb-1.5 text-[11px] font-semibold text-ink-soft">Allowed people</legend>
-          <div className="grid gap-1.5 sm:grid-cols-2">
-            {members.map((member) => (
-              <label
-                key={member.userId}
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-[11.5px] text-ink-soft"
-              >
-                <input
-                  type="checkbox"
-                  checked={(visibility.users || []).includes(member.userId)}
-                  onChange={() => toggleUser(member.userId)}
-                  className="h-3.5 w-3.5 rounded border-line-strong text-brand-700 focus:ring-brand-200"
-                />
-                <span className="min-w-0 flex-1 truncate">{member.name || member.email}</span>
-                <span className="font-mono text-[9px] uppercase text-ink-faint">{member.role}</span>
-              </label>
-            ))}
-          </div>
-          {(visibility.users || []).length === 0 && (
-            <p className="mt-1.5 text-[11px] text-amber-700">Choose at least one person.</p>
-          )}
-        </fieldset>
-      )}
-    </div>
-  );
-}
-
-function SourceIcon({ kind }) {
-  const Icon = kind === 'github' ? Github : kind === 'drive' ? HardDrive : UploadCloud;
-  return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-slate-50 text-ink-soft">
-      <Icon className="h-4 w-4" aria-hidden="true" />
-    </span>
-  );
-}
-
-function DocumentDrawer({ projectId, source, open, onClose }) {
-  const [list, setList] = useState({ loading: false, error: null, data: null });
-  const [selected, setSelected] = useState(null);
-  const [document, setDocument] = useState({ loading: false, error: null, data: null });
-
-  useEffect(() => {
-    if (!open || !source) return undefined;
-    let active = true;
-    setSelected(null);
-    setDocument({ loading: false, error: null, data: null });
-    setList({ loading: true, error: null, data: null });
-    api
-      .get(`/api/projects/${projectId}/documents?sourceId=${source.id}`)
-      .then((data) => {
-        if (active) setList({ loading: false, error: null, data });
-      })
-      .catch((error) => {
-        if (active) setList({ loading: false, error, data: null });
-      });
-    return () => {
-      active = false;
-    };
-  }, [projectId, source, open]);
-
-  const openDocument = async (documentId) => {
-    setSelected(documentId);
-    setDocument({ loading: true, error: null, data: null });
-    try {
-      const data = await api.get(`/api/projects/${projectId}/documents/${documentId}`);
-      setDocument({ loading: false, error: null, data });
-    } catch (error) {
-      setDocument({ loading: false, error, data: null });
-    }
-  };
-
-  return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      title={selected ? document.data?.document.title || 'Document' : 'Source documents'}
-      subtitle={source?.name}
-      width="max-w-3xl"
-      footer={
-        <p className="text-[10.5px] text-ink-muted">
-          Opening a document records a <span className="font-mono">document.viewed</span> audit event.
-        </p>
-      }
-    >
-      {selected ? (
-        <div>
-          <button
-            type="button"
-            onClick={() => {
-              setSelected(null);
-              setDocument({ loading: false, error: null, data: null });
-            }}
-            className="mb-4 inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-brand-700 hover:text-brand-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to document list
-          </button>
-          {document.loading ? (
-            <div className="flex items-center justify-center py-16">
-              <Spinner className="h-6 w-6" />
-            </div>
-          ) : document.error ? (
-            <ErrorState title="Document unavailable" error={document.error} />
-          ) : document.data ? (
-            <div>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Badge tone="navy">{document.data.document.kind}</Badge>
-                <Badge tone="slate">Revision {document.data.document.revision}</Badge>
-                <span className="font-mono text-[10px] text-ink-muted">
-                  {document.data.chunks.length} chunks · {formatBytes(document.data.document.size)}
-                </span>
-              </div>
-              {document.data.document.parseWarnings?.length > 0 && (
-                <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900">
-                  {document.data.document.parseWarnings.map((warning) => (
-                    <p key={warning}>{warning}</p>
-                  ))}
-                </div>
-              )}
-              <pre className="max-h-[62vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-white p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
-                {document.data.rawText}
-              </pre>
-            </div>
-          ) : null}
-        </div>
-      ) : (
-        <>
-          {list.loading ? (
-            <div className="flex items-center justify-center py-16">
-              <Spinner className="h-6 w-6" />
-            </div>
-          ) : list.error ? (
-            <ErrorState title="Could not load documents" error={list.error} />
-          ) : list.data?.documents?.length ? (
-            <div className="space-y-2">
-              {list.data.documents.map((document) => (
-                <button
-                  key={document.id}
-                  type="button"
-                  onClick={() => openDocument(document.id)}
-                  className="flex w-full items-start gap-3 rounded-lg border border-line bg-white px-3.5 py-3 text-left transition hover:border-brand-300 hover:bg-brand-50/30"
-                >
-                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-ink-muted">
-                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] font-semibold text-ink">{document.title}</span>
-                    <span className="mt-0.5 block font-mono text-[10px] text-ink-muted">
-                      {document.kind} · {document.chunkCount} chunks ·{' '}
-                      {formatDateTime(document.occurredAt)}
-                    </span>
-                    {document.parseWarnings?.length > 0 && (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-amber-700">
-                        <FileWarning className="h-3 w-3" /> {document.parseWarnings.length} parse warning(s)
-                      </span>
-                    )}
-                  </span>
-                  <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              icon={FileText}
-              title="No documents in this source"
-              description="The source may still be queued, or its ingestion may have failed. Check the source status."
-            />
-          )}
-        </>
-      )}
-    </Drawer>
-  );
 }
 
 const EMPTY_VISIBILITY = { scope: 'project', roles: [], users: [] };

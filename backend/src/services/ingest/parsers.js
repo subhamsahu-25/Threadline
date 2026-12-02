@@ -567,6 +567,14 @@ export async function parseFile({ buffer, filename }) {
     );
   }
 
+  if (buffer.length > env.maxUploadMb * 1024 * 1024) {
+    throw new AppError(
+      413,
+      'file_too_large',
+      `This file is larger than the ${env.maxUploadMb} MB parsing limit. Split it and upload again.`,
+    );
+  }
+
   assertContentMatchesExtension(extension, buffer);
 
   let parsed;

@@ -431,6 +431,10 @@ export async function collectGithubDocuments(ref, { cache = null, loadPrevious =
 
   const documents = [];
   const previous = async (kinds) => (loadPrevious ? loadPrevious(kinds) : []);
+  // A section that could not be read must not look like a section that no
+  // longer exists: an empty copy of the repository would retire every claim
+  // extracted from that section at commit time.
+  const failures = [];
 
   try {
     const readmeResponse = await ghFetch(`/repos/${fullName}/readme`, {
@@ -456,6 +460,8 @@ export async function collectGithubDocuments(ref, { cache = null, loadPrevious =
     }
   } catch (error) {
     if (error.status === 429) throw error;
+    // 404 is GitHub saying the repository has no README, not a failed read.
+    if (error.status !== 404) failures.push(`README (${error.message})`);
   }
 
   const issues = await collectIssues(fullName, { cache });
@@ -483,6 +489,7 @@ export async function collectGithubDocuments(ref, { cache = null, loadPrevious =
     }
   } catch (error) {
     if (error.status === 429) throw error;
+    failures.push(`pull requests (${error.message})`);
   }
 
   try {
@@ -494,6 +501,15 @@ export async function collectGithubDocuments(ref, { cache = null, loadPrevious =
     }
   } catch (error) {
     if (error.status === 429) throw error;
+    failures.push(`commits (${error.message})`);
+  }
+
+  if (failures.length > 0) {
+    throw new AppError(
+      502,
+      'github_section_failed',
+      `GitHub could not return ${failures.join('; ')}. The sync was aborted without retiring existing claims — retry when GitHub is reachable.`,
+    );
   }
 
   return documents;

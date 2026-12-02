@@ -51,7 +51,7 @@ if (!isTest) {
   app.use(
     rateLimit({
       windowMs: 60_000,
-      limit: 300,
+      limit: env.globalRateLimitPerMinute,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
     }),
@@ -84,7 +84,11 @@ app.use('/api/handovers/shared', sharedHandoverRouter);
 app.use('/api/handovers', authenticate, handoverRoutes);
 app.use('/api/clarifications', authenticate, clarificationRoutes);
 app.use('/api/notifications', authenticate, notificationRoutes);
-app.use('/api/demo', demoRoutes);
+// Demo-only surface: persona sign-in, workspace reset and public previews.
+// A deployment without DEMO_MODE=true serves none of it.
+if (env.demoMode || env.allowDemoSeed) {
+  app.use('/api/demo', demoRoutes);
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);

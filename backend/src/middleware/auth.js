@@ -11,6 +11,9 @@ import { Session, User } from '../models/index.js';
 const LAST_SEEN_WRITE_MS = () => env.sessionLastSeenSeconds * 1_000;
 
 async function recordLastSeen(jti, lastSeenMs, now = Date.now()) {
+  // Zero disables activity tracking entirely. Otherwise the write is bounded
+  // to one per window, not one per authenticated request.
+  if (LAST_SEEN_WRITE_MS() === 0) return lastSeenMs;
   if (lastSeenMs && now - lastSeenMs < LAST_SEEN_WRITE_MS()) return lastSeenMs;
   await Session.updateOne(
     { jti, revokedAt: null },

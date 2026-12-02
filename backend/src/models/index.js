@@ -650,7 +650,10 @@ const jobSchema = new Schema(
   {
     _id: { type: String },
     name: { type: String, required: true, index: true },
-    key: { type: String, index: true },
+    // One live row per key across every worker. The local Set only dedupes
+    // inside one process; this index is what stops two instances running the
+    // same source at once. Finished rows are deleted, so the key is reusable.
+    key: { type: String },
     payload: { type: Schema.Types.Mixed, default: {} },
     status: {
       type: String,
@@ -665,6 +668,15 @@ const jobSchema = new Schema(
     lastError: String,
   },
   { timestamps: true, toJSON: jsonOptions },
+);
+
+jobSchema.index(
+  { key: 1 },
+  {
+    name: 'job_live_key',
+    unique: true,
+    partialFilterExpression: { status: { $in: ['queued', 'running'] } },
+  },
 );
 
 export const Job = mongoose.model('Job', jobSchema);
@@ -747,6 +759,8 @@ export const NOTIFICATION_TYPES = [
   'clarification.answered',
   'clarification.declined',
   'clarification.closed',
+  'handover.member_left',
+  'source.external_ai_enabled',
   'member.added',
   'member.role_changed',
   'account.lockout',

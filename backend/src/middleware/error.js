@@ -1,8 +1,8 @@
 import { logger } from '../lib/logger.js';
 
-export function notFoundHandler(req, res) {
+export function notFoundHandler(_req, res) {
   res.status(404).json({
-    error: { code: 'route_not_found', message: `No route matches ${req.method} ${req.originalUrl}` },
+    error: { code: 'route_not_found', message: 'No route matches this request' },
   });
 }
 
@@ -13,7 +13,7 @@ function multerToHttp(error) {
   if (error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE') {
     return { status: 400, code: 'too_many_files', message: 'Too many files in this upload' };
   }
-  return { status: 400, code: 'upload_failed', message: error.message };
+  return { status: 400, code: 'upload_failed', message: 'The upload could not be processed' };
 }
 
 export function errorHandler(error, req, res, next) {
@@ -33,7 +33,7 @@ export function errorHandler(error, req, res, next) {
   if (error?.name === 'CastError') {
     return res
       .status(400)
-      .json({ error: { code: 'invalid_id', message: `Invalid value for ${error.path}` } });
+      .json({ error: { code: 'invalid_id', message: 'A request identifier is not valid' } });
   }
 
   if (error?.name === 'ValidationError' && error.errors) {

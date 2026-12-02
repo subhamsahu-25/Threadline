@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
+import { DISPLAY_TIME_ZONE } from '../../lib/text.js';
 
 // Noto Sans (Latin) and Noto Sans Devanagari ship with the backend under the
 // SIL Open Font License, so a PDF renders the same on every machine and never
@@ -44,8 +45,19 @@ const COLORS = {
   warn: '#a16207',
 };
 
-const TIME_ZONE = 'Asia/Kolkata';
-const TIME_ZONE_LABEL = 'IST';
+const TIME_ZONE = DISPLAY_TIME_ZONE;
+const TIME_ZONE_LABEL = (() => {
+  if (TIME_ZONE === 'Asia/Kolkata') return 'IST';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: TIME_ZONE,
+      timeZoneName: 'short',
+    }).formatToParts(new Date());
+    return parts.find((part) => part.type === 'timeZoneName')?.value || TIME_ZONE;
+  } catch {
+    return TIME_ZONE;
+  }
+})();
 
 function formatDate(value) {
   const date = new Date(value);

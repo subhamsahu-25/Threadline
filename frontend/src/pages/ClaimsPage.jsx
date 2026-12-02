@@ -26,15 +26,51 @@ import {
   Select,
 } from '../components/ui.jsx';
 
+const CLAIMS_PAGE_SIZE = 200;
+
 export default function ClaimsPage() {
   const { projectId } = useParams();
   const { project } = useProject();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // The ledger is paged instead of asking for one oversized page. The first
+  // page loads with the screen; older claims arrive on demand with the
+  // cursor the API returned.
   const { data, error, loading, reload } = useAsync(
-    () => api.get(`/api/projects/${projectId}/claims?limit=500`),
+    () => api.get(`/api/projects/${projectId}/claims?limit=${CLAIMS_PAGE_SIZE}`),
     [projectId],
   );
+
+  const [olderClaims, setOlderClaims] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [moreLoading, setMoreLoading] = useState(false);
+  const [moreError, setMoreError] = useState(null);
+
+  useEffect(() => {
+    setOlderClaims([]);
+    setMoreError(null);
+    setNextCursor(data?.nextCursor || null);
+  }, [data]);
+
+  const loadOlder = async () => {
+    if (!nextCursor || moreLoading) return;
+    setMoreLoading(true);
+    setMoreError(null);
+    try {
+      const page = await api.get(
+        `/api/projects/${projectId}/claims?limit=${CLAIMS_PAGE_SIZE}&cursor=${encodeURIComponent(nextCursor)}`,
+      );
+      setOlderClaims((current) => {
+        const seen = new Set([...(data?.claims || []), ...current].map((claim) => claim.id));
+        return [...current, ...(page.claims || []).filter((claim) => !seen.has(claim.id))];
+      });
+      setNextCursor(page.nextCursor || null);
+    } catch (loadError) {
+      setMoreError(loadError);
+    } finally {
+      setMoreLoading(false);
+    }
+  };
 
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const [type, setType] = useState(searchParams.get('type') || 'all');
@@ -54,7 +90,10 @@ export default function ClaimsPage() {
     setSearchParams(next, { replace: true });
   }, [query, type, state, source, unverifiedOnly, setSearchParams]);
 
-  const claims = data?.claims || [];
+  const claims = useMemo(
+    () => [...(data?.claims || []), ...olderClaims],
+    [data, olderClaims],
+  );
 
   const sources = useMemo(() => {
     const names = new Set();
@@ -306,9 +345,22 @@ export default function ClaimsPage() {
       )}
 
       {data?.total > claims.length && (
-        <p className="mt-4 text-[11px] text-ink-muted">
-          Showing the first {claims.length} of {data.total} matching claims.
-        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-ink-muted">
+            Showing {claims.length} of {data.total} matching claims.
+            {moreError ? ' The next page could not be loaded.' : ''}
+          </p>
+          {nextCursor && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={moreLoading}
+              onClick={() => loadOlder()}
+            >
+              Load older claims
+            </Button>
+          )}
+        </div>
       )}
 
       <EvidenceDrawer

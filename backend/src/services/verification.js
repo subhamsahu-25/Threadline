@@ -101,13 +101,3 @@ export function scheduleVerificationEmail(user) {
 export async function whenVerificationMailIdle() {
   await Promise.allSettled([...inflight]);
 }
-
-/**
- * Issues a fresh link and delivers it. Callers that cannot wait use
- * scheduleVerificationEmail instead.
- */
-export async function issueEmailVerification(user) {
-  const { token, url } = scheduleVerificationEmail(user);
-  await whenVerificationMailIdle();
-  return { token, url };
-}

@@ -8,7 +8,13 @@ import { authenticateIfPresent } from '../middleware/auth.js';
 import { getProjectForUser } from '../middleware/project.js';
 import { validate } from '../middleware/validate.js';
 import { Delivery, Handover, HandoverFeedback, Project, User } from '../models/index.js';
-import { canContribute, canManageProject, roleOf, sourceVisibleTo } from '../services/access/policy.js';
+import {
+  canContribute,
+  canManageProject,
+  citationsVisibleTo,
+  roleOf,
+  sourceVisibleTo,
+} from '../services/access/policy.js';
 import { recordAudit } from '../services/audit.js';
 import { composeHandover } from '../services/handover/compose.js';
 import { renderHandoverPdf } from '../services/handover/export.js';
@@ -100,10 +106,9 @@ async function createFeedbackRecord({ handover, project, recipient, body, req, v
     );
     if (!item) throw badRequest('That item is not part of this handover');
     const sourceById = await loadSourceMap(project._id);
-    const readable = (item.citations || []).every((citation) =>
-      sourceVisibleTo(sourceById.get(String(citation.sourceId)), project, recipient._id),
-    );
-    if (!readable) throw forbidden('You cannot comment on an item you cannot read');
+    if (!citationsVisibleTo(item.citations, sourceById, project, recipient._id)) {
+      throw forbidden('You cannot comment on an item you cannot read');
+    }
     claimId = item.claimId;
   }
 
@@ -408,15 +413,18 @@ async function loadSharedHandover(token, viewer) {
 
   // Demo links are advertised as public previews. A visitor who happens to be
   // signed in as somebody else still sees the preview instead of an error.
+  // Only data seeded as a demo workspace (isDemo) is ever exposed this way;
+  // real projects have no demo marker.
+  const demoPreview = Boolean(project.isDemo);
   let publicPreview = false;
   if (viewer) {
     if (String(handover.recipient) !== String(viewer._id)) {
-      if (!project.isDemo) {
+      if (!demoPreview) {
         throw forbidden('This share link belongs to a different recipient');
       }
       publicPreview = true;
     }
-  } else if (project.isDemo) {
+  } else if (demoPreview) {
     publicPreview = true;
   } else {
     throw forbidden('This share link opens only for the named recipient. Sign in to continue.');
@@ -434,29 +442,6 @@ sharedHandoverRouter.get(
       req.user,
     );
 
-    // The sender can see that the link was opened even before it is
-    // acknowledged. Each open is counted, but only the first and last times
-    // are shown. The counter uses $inc (and the first-open timestamp $ifNull)
-    // so simultaneous opens cannot overwrite each other's counts.
-    const openedAt = new Date();
-    handover.shareOpenedAt = handover.shareOpenedAt || openedAt;
-    handover.shareLastOpenedAt = openedAt;
-    handover.shareOpenCount = (handover.shareOpenCount || 0) + 1;
-    handover.lastAccessedAt = openedAt;
-    await Handover.updateOne(
-      { _id: handover._id },
-      [
-        {
-          $set: {
-            shareOpenedAt: { $ifNull: ['$shareOpenedAt', openedAt] },
-            shareLastOpenedAt: openedAt,
-            shareOpenCount: { $add: [{ $ifNull: ['$shareOpenCount', 0] }, 1] },
-            lastAccessedAt: openedAt,
-          },
-        },
-      ],
-    );
-
     const view = await buildRecipientView({
       handover,
       project,
@@ -470,6 +455,32 @@ sharedHandoverRouter.get(
       recipientName: recipient.name,
       publicPreview,
     });
+  }),
+);
+
+// Clicks are counted through an explicit POST so loading the shared page stays
+// a safe, repeatable GET. The atomic update keeps first/last open times correct
+// when several tabs open at once.
+sharedHandoverRouter.post(
+  '/:token/opened',
+  authenticateIfPresent,
+  asyncHandler(async (req, res) => {
+    const { handover } = await loadSharedHandover(req.params.token, req.user);
+    const openedAt = new Date();
+    await Handover.updateOne(
+      { _id: handover._id },
+      [
+        {
+          $set: {
+            shareOpenedAt: { $ifNull: ['$shareOpenedAt', openedAt] },
+            shareLastOpenedAt: openedAt,
+            shareOpenCount: { $add: [{ $ifNull: ['$shareOpenCount', 0] }, 1] },
+            lastAccessedAt: openedAt,
+          },
+        },
+      ],
+    );
+    res.json({ recorded: true });
   }),
 );
 

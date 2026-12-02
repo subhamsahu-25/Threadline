@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Loader2, RefreshCw } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { formatRelative } from '../lib/format.js';
 
 const POLL_MS = 60_000;
+const NotificationsContext = createContext(null);
 
-export default function NotificationBell() {
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+/**
+ * One poller for the whole shell. Desktop and mobile headers each render their
+ * own bell button, but both read the same list and share one timer.
+ */
+export function NotificationsProvider({ children }) {
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const panelRef = useRef(null);
-  const buttonRef = useRef(null);
+  const navigate = useNavigate();
 
   const load = useCallback(async ({ quiet = false } = {}) => {
     try {
@@ -44,6 +46,57 @@ export default function NotificationBell() {
     };
   }, [load]);
 
+  const openItem = useCallback(
+    async (item) => {
+      if (!item.readAt) {
+        setItems((current) =>
+          current.map((entry) =>
+            entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry,
+          ),
+        );
+        setUnread((count) => Math.max(0, count - 1));
+        api.post(`/api/notifications/${item.id}/read`).catch(() => load({ quiet: true }));
+      }
+      navigate(item.href);
+    },
+    [load, navigate],
+  );
+
+  const markAll = useCallback(async () => {
+    if (busy || unread === 0) return;
+    setBusy(true);
+    try {
+      await api.post('/api/notifications/read-all');
+      setItems((current) =>
+        current.map((entry) => ({
+          ...entry,
+          readAt: entry.readAt || new Date().toISOString(),
+        })),
+      );
+      setUnread(0);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, load, unread]);
+
+  return (
+    <NotificationsContext.Provider
+      value={{ items, unread, loading, failed, busy, reload: load, markAll, openItem }}
+    >
+      {children}
+    </NotificationsContext.Provider>
+  );
+}
+
+export default function NotificationBell() {
+  const { items, unread, loading, failed, busy, reload, markAll, openItem } =
+    useContext(NotificationsContext);
+  const [open, setOpen] = useState(false);
+  const panelRef = useRef(null);
+  const buttonRef = useRef(null);
+
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (event) => {
@@ -61,37 +114,9 @@ export default function NotificationBell() {
     };
   }, [open]);
 
-  const openItem = async (item) => {
+  const openNotification = async (item) => {
     setOpen(false);
-    if (!item.readAt) {
-      setItems((current) =>
-        current.map((entry) =>
-          entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry,
-        ),
-      );
-      setUnread((count) => Math.max(0, count - 1));
-      api.post(`/api/notifications/${item.id}/read`).catch(() => load({ quiet: true }));
-    }
-    navigate(item.href);
-  };
-
-  const markAll = async () => {
-    if (busy || unread === 0) return;
-    setBusy(true);
-    try {
-      await api.post('/api/notifications/read-all');
-      setItems((current) =>
-        current.map((entry) => ({
-          ...entry,
-          readAt: entry.readAt || new Date().toISOString(),
-        })),
-      );
-      setUnread(0);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
+    await openItem(item);
   };
 
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications';
@@ -103,7 +128,7 @@ export default function NotificationBell() {
         type="button"
         onClick={() => {
           setOpen((value) => !value);
-          if (!open) load({ quiet: true });
+          if (!open) reload({ quiet: true });
         }}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -156,7 +181,7 @@ export default function NotificationBell() {
                 <p className="text-[11.5px] text-ink-muted">Could not check for updates.</p>
                 <button
                   type="button"
-                  onClick={() => load()}
+                  onClick={() => reload()}
                   className="mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-medium text-brand-800 hover:underline"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" /> Try again
@@ -174,7 +199,7 @@ export default function NotificationBell() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => openItem(item)}
+                  onClick={() => openNotification(item)}
                   className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-50"
                 >
                   <span

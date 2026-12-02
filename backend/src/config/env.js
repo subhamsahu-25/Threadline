@@ -64,6 +64,10 @@ export const env = {
   // first 250 chunks (about 500k characters) are ever analysed, so keeping
   // more raw text would cost storage without adding usable evidence.
   maxDocumentChars: Math.max(100_000, int('MAX_DOCUMENT_CHARS', 1_000_000)),
+  // Bounds one ingest run across all its documents, on top of the per-document
+  // cap, so a large folder cannot consume unbounded extraction time.
+  maxIngestChars: Math.max(500_000, int('MAX_INGEST_CHARS', 12_000_000)),
+  globalRateLimitPerMinute: Math.max(30, int('RATE_LIMIT_PER_MINUTE', 300)),
   uploadJanitorEnabled: bool('UPLOAD_JANITOR_ENABLED', true),
   uploadJanitorIntervalHours: Math.max(1, int('UPLOAD_JANITOR_INTERVAL_HOURS', 6)),
   uploadOrphanHours: Math.max(1, int('UPLOAD_ORPHAN_HOURS', 24)),
@@ -107,9 +111,16 @@ export const env = {
   // A handler that never settles would otherwise hold its worker forever.
   ingestJobTimeoutMs: Math.max(10_000, int('INGEST_JOB_TIMEOUT_MS', 300_000)),
   extractTimeBudgetMs: Math.max(5_000, int('EXTRACT_TIME_BUDGET_MS', 120_000)),
+  // Dates shown to people (PDF, export CSV, activity text) are rendered in
+  // the project's home timezone. Deployments elsewhere override it.
+  displayTimeZone: (process.env.DISPLAY_TIME_ZONE || 'Asia/Kolkata').trim(),
   // The demo workspace is opt-in. In production only DEMO_MODE=true enables
   // it; elsewhere ALLOW_DEMO_SEED must also be set explicitly.
   allowDemoSeed: demoMode || (!productionEnv && bool('ALLOW_DEMO_SEED', false)),
+  // Persona sign-in, demo reset and public preview links are a demo product
+  // surface, not a production feature. Wiring mounts those routes only when
+  // this is true.
+  demoMode,
   // Connector sources are capped so one project cannot exhaust the shared
   // provider token's quota or fill the database with external copies.
   maxConnectorSources: Math.max(1, int('MAX_CONNECTOR_SOURCES', 10)),
@@ -141,7 +152,7 @@ export const env = {
   sessionCacheSeconds: Math.max(0, int('SESSION_CACHE_SECONDS', 10)),
   // lastSeenAt is written at most once per this window, however busy the
   // session is.
-  sessionLastSeenSeconds: Math.max(10, int('SESSION_LAST_SEEN_SECONDS', 60)),
+  sessionLastSeenSeconds: Math.max(0, int('SESSION_LAST_SEEN_SECONDS', 60)),
   rootDir,
 };
 

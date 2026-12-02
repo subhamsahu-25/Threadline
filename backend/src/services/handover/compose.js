@@ -19,6 +19,31 @@ export const TYPE_ORDER = [
   'next_action',
 ];
 
+// One shape and one tally rule for withheld entries, shared by composition,
+// the reviewer projection and the "share this answer" lead action. Divergent
+// definitions showed different totals for the same handover.
+export const WITHHELD_REASONS = ['permissions', 'author_permissions', 'template', 'unverified'];
+
+export function emptyWithheld() {
+  return {
+    total: 0,
+    byType: {},
+    byReason: Object.fromEntries(WITHHELD_REASONS.map((reason) => [reason, 0])),
+    entries: [],
+  };
+}
+
+export function tallyWithheld(entries) {
+  const tally = emptyWithheld();
+  tally.entries = entries;
+  for (const entry of entries) {
+    tally.total += 1;
+    tally.byType[entry.claimType] = (tally.byType[entry.claimType] || 0) + 1;
+    if (entry.reason in tally.byReason) tally.byReason[entry.reason] += 1;
+  }
+  return tally;
+}
+
 export const TEMPLATES = {
   onboarding: {
     includeTypes: null,
@@ -262,12 +287,7 @@ export async function buildComposition({
   const documents = await Document.find({ _id: { $in: documentIds } }).lean();
   const docById = new Map(documents.map((document) => [String(document._id), document]));
 
-  const withheld = {
-    total: 0,
-    byType: {},
-    byReason: { permissions: 0, author_permissions: 0, template: 0, unverified: 0 },
-    entries: [],
-  };
+  const withheld = emptyWithheld();
 
   const redactions = createRedactionTally();
   const visibleClaims = [];

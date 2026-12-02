@@ -237,12 +237,22 @@ async function exportText(file) {
   return parseFile({ buffer, filename: file.name });
 }
 
-export async function collectDriveDocuments(ref) {
+export async function collectDriveDocuments(ref, { previous = [] } = {}) {
   const folderId = parseDriveRef(ref);
   const name = await folderName(folderId);
+  const previousById = new Map(
+    previous
+      .filter((document) => document.locator?.externalId)
+      .map((document) => [String(document.locator.externalId), document]),
+  );
 
   const notes = [];
   const documents = [];
+  // A transient read failure must not be mistaken for a deleted file: the
+  // commit retires documents it did not see, which would silently drop that
+  // file's claims. Permanent conditions (deleted, too large, unsupported) may
+  // still skip; unknown ones abort the run.
+  const failures = [];
   const queue = [{ id: folderId, depth: 0 }];
   const visited = new Set();
   let filesSeen = 0;
@@ -270,6 +280,32 @@ export async function collectDriveDocuments(ref) {
         continue;
       }
       filesSeen += 1;
+
+      // Drive lists `modifiedTime` for every file. An unchanged file is reused
+      // from the stored revision, so a folder sync stops re-exporting and
+      // re-parsing the whole corpus on every tick.
+      const prior = previousById.get(String(entry.id));
+      if (
+        prior &&
+        prior.occurredAt &&
+        entry.modifiedTime &&
+        new Date(prior.occurredAt).getTime() === new Date(entry.modifiedTime).getTime()
+      ) {
+        documents.push({
+          kind: prior.kind,
+          title: prior.title,
+          path: prior.path,
+          mime: prior.mime,
+          size: prior.size,
+          author: prior.author,
+          occurredAt: prior.occurredAt,
+          locator: prior.locator,
+          rawText: prior.rawText,
+          parseWarnings: prior.parseWarnings || [],
+          meta: prior.meta || {},
+        });
+        continue;
+      }
 
       try {
         const parsed = await exportText(entry);
@@ -302,11 +338,24 @@ export async function collectDriveDocuments(ref) {
         });
       } catch (error) {
         if (error.status === 401) throw error;
+        const permanent = [404, 413, 415, 422].includes(error.status);
+        if (!permanent) {
+          failures.push(`${entry.name} (${error.message})`);
+          continue;
+        }
         // Every per-file failure is reported on the source, so a user sees
         // why a document is missing instead of silently receiving fewer.
         notes.push(`${entry.name} was skipped: ${error.message}`);
       }
     }
+  }
+
+  if (failures.length > 0) {
+    throw new AppError(
+      502,
+      'drive_section_failed',
+      `Google Drive could not return ${failures.join('; ')}. The sync was aborted without retiring existing claims — retry when Drive is reachable.`,
+    );
   }
 
   if (visited.size >= MAX_FOLDERS) {

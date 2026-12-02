@@ -3,6 +3,7 @@ import { env } from '../../config/env.js';
 import { truncate } from '../../lib/text.js';
 import { badRequest, conflict, forbidden, notFound, unprocessable } from '../../lib/errors.js';
 import { redactText } from '../../lib/redaction.js';
+import { useSession, withOptionalTransaction } from '../../lib/transactions.js';
 import {
   AuditEvent,
   Claim,
@@ -15,7 +16,15 @@ import {
   Source,
   User,
 } from '../../models/index.js';
-import { canContribute, canManageProject, claimVisibleTo, isIncoming, isMember, roleOf, sourceVisibleTo } from '../access/policy.js';
+import {
+  canContribute,
+  canManageProject,
+  citationsVisibleTo,
+  claimVisibleTo,
+  isIncoming,
+  isMember,
+  roleOf,
+} from '../access/policy.js';
 import { recordAudit } from '../audit.js';
 import { deliverOutbound } from '../delivery.js';
 import { leadIds, notify } from '../notifications.js';
@@ -25,14 +34,15 @@ import {
   TEMPLATES,
   buildComposition,
   buildItemForClaim,
+  emptyWithheld,
   itemContentHash,
+  tallyWithheld,
   templateIncludes,
 } from './compose.js';
 
-export async function loadSourceMap(projectId) {
-  const sources = await Source.find({ project: projectId }).lean();
-  return new Map(sources.map((source) => [String(source._id), source]));
-}
+import { loadSourceMap } from './sourceMap.js';
+
+export { loadSourceMap };
 
 export function shareIsActive(handover, now = Date.now()) {
   if (!handover.shareTokenHash || !handover.shareExpiresAt) return false;
@@ -71,822 +81,16 @@ export function handoverAccess({ handover, project, user }) {
   };
 }
 
-/**
- * Lifecycle pointers are references, never copies of another handover's
- * content or acknowledgement. Views expose them so the UI can show a
- * read-only banner and link to the current handover.
- */
-async function lifecycleFields(handover) {
-  let supersededByVersion = null;
-  if (handover.supersededBy) {
-    const newer = await Handover.findById(handover.supersededBy).select('version').lean();
-    supersededByVersion = newer?.version ?? null;
-  }
-  return {
-    supersededAt: handover.supersededAt || null,
-    supersededById: handover.supersededBy ? String(handover.supersededBy) : null,
-    supersededByVersion,
-    acknowledgedFrom: handover.acknowledgedFrom ? String(handover.acknowledgedFrom) : null,
-  };
-}
+import { hiddenCitationItems, itemSourceRemoved } from './views.js';
 
-/** Earlier releases in the regeneration chain, oldest last. Metadata only. */
-async function predecessorHistory(handover, limit = 10) {
-  const history = [];
-  const seen = new Set([String(handover._id)]);
-  let cursor = handover.regeneratedFrom;
-  while (cursor && history.length < limit) {
-    const id = String(cursor);
-    if (seen.has(id)) break;
-    seen.add(id);
-    const prior = await Handover.findById(id)
-      .select('_id version status acknowledgedAt supersededAt createdAt regeneratedFrom')
-      .lean();
-    if (!prior) break;
-    history.push({
-      id: prior._id,
-      version: prior.version,
-      status: prior.status,
-      acknowledgedAt: prior.acknowledgedAt || null,
-      supersededAt: prior.supersededAt || null,
-      createdAt: prior.createdAt,
-    });
-    cursor = prior.regeneratedFrom;
-  }
-  return history;
-}
+export {
+  buildRecipientView,
+  buildReviewerView,
+  itemSourceRemoved,
+  renderItem,
+  summarizeReview,
+} from './views.js';
 
-export function renderItem(item, { recipient }) {
-  // Redaction also runs at read time so drafts created before the hardening
-  // pass, and reviewer-written text, cannot bypass it.
-  const statement = redactText(
-    (item.decision === 'edited' ? item.editedStatement : item.statement) || '',
-  ).text;
-  const originalStatement =
-    item.decision === 'edited' ? redactText(item.statement || '').text : undefined;
-  return {
-    claimId: item.claimId,
-    type: item.type,
-    statement,
-    originalStatement,
-    topic: item.topic,
-    status: item.status,
-    state: item.state,
-    confidence: item.confidence,
-    sensitivity: item.sensitivity,
-    ownerName: item.ownerName,
-    ownerUserId: item.ownerUser ? String(item.ownerUser) : null,
-    dueAt: item.dueAt,
-    occurredAt: item.occurredAt,
-    origin: item.origin || 'document',
-    confirmedByName: item.confirmedByName,
-    confirmedAt: item.confirmedAt,
-    restrictedToRecipient: recipient ? undefined : Boolean(item.restrictedToRecipient),
-    hasSourceDate: item.hasSourceDate !== false,
-    flags: item.flags || [],
-    conflicting: Boolean(item.conflicting),
-    redactionCount: item.redactionCount || 0,
-    resolutionNote: item.resolutionNote ? redactText(item.resolutionNote).text : null,
-    resolutionByName: item.resolutionByName || null,
-    decision: item.decision,
-    changedSinceReview: Boolean(item.changedSinceReview),
-    previousDecision: item.previousDecision || undefined,
-    acceptedWithoutEvidence: Boolean(item.acceptedWithoutEvidence),
-    reviewerNote: recipient ? undefined : item.reviewerNote,
-    citations: (item.citations || []).map((citation) => ({
-      evidenceId: citation.evidenceId,
-      documentId: citation.documentId,
-      sourceId: citation.sourceId,
-      sourceName: citation.sourceName,
-      sourceKind: citation.sourceKind,
-      docTitle: citation.docTitle,
-      quote: redactText(citation.quote || '').text,
-      charStart: citation.charStart,
-      charEnd: citation.charEnd,
-      validation: citation.validation,
-      locator: citation.locator,
-      occurredAt: citation.occurredAt,
-    })),
-  };
-}
-
-function citationsVisibleTo(items, sourceById, project, userId) {
-  const hidden = [];
-  for (const item of items) {
-    const visible = (item.citations || []).every((citation) =>
-      sourceVisibleTo(sourceById.get(String(citation.sourceId)), project, userId),
-    );
-    if (!visible) hidden.push(item);
-  }
-  return hidden;
-}
-
-async function claimVisibilityFor({ project, sourceById, userId, claimIds }) {
-  const visibility = new Map();
-  if (claimIds.length === 0) return visibility;
-  const claims = await Claim.find({
-    _id: { $in: claimIds },
-    project: project._id,
-  })
-    .select('_id')
-    .lean();
-  const evidence = await Evidence.find({ claim: { $in: claims.map((claim) => claim._id) } }).lean();
-  const evidenceByClaim = new Map();
-  for (const entry of evidence) {
-    const key = String(entry.claim);
-    if (!evidenceByClaim.has(key)) evidenceByClaim.set(key, []);
-    evidenceByClaim.get(key).push(entry);
-  }
-  for (const claim of claims) {
-    visibility.set(
-      String(claim._id),
-      claimVisibleTo({
-        evidence: evidenceByClaim.get(String(claim._id)) || [],
-        sourceById,
-        project,
-        userId,
-      }),
-    );
-  }
-  return visibility;
-}
-
-/**
- * Withheld counts are recomputed against the viewer's own visibility. A lead
- * must not learn how many items sit inside a source they cannot open; entries
- * they can read are counted, everything else is omitted entirely.
- */
-async function withheldForViewer({ handover, project, sourceById, userId }) {
-  const entries = handover.withheld?.entries || [];
-  const result = {
-    total: 0,
-    byType: {},
-    byReason: { permissions: 0, author_permissions: 0, template: 0, unverified: 0 },
-  };
-  if (entries.length === 0) return result;
-
-  const claimIds = [...new Set(entries.map((entry) => String(entry.claimId || '')))].filter(
-    (id) => id && id !== 'undefined',
-  );
-  const visibility = await claimVisibilityFor({ project, sourceById, userId, claimIds });
-
-  for (const entry of entries) {
-    if (!entry.claimId || visibility.get(String(entry.claimId)) !== true) continue;
-    result.total += 1;
-    result.byType[entry.claimType] = (result.byType[entry.claimType] || 0) + 1;
-    if (entry.reason in result.byReason) result.byReason[entry.reason] += 1;
-  }
-  return result;
-}
-
-/**
- * Freshness changes are stored from the pipeline's view. Filter them against
- * the requesting reviewer so a stored change can never quote a claim whose
- * source that reviewer may not open.
- */
-async function freshnessForViewer({ handover, project, sourceById, userId }) {
-  const stored = handover.freshness || { status: 'current' };
-  const changes = stored.changes || [];
-  if (changes.length === 0) return { ...stored, changes: [] };
-
-  const claimIds = [...new Set(changes.map((change) => String(change.claimId || '')))].filter(
-    (id) => id && id !== 'undefined',
-  );
-  const visibility = await claimVisibilityFor({ project, sourceById, userId, claimIds });
-
-  const filtered = [];
-  for (const change of changes) {
-    if (visibility.get(String(change.claimId)) !== true) continue;
-    filtered.push({
-      claimId: change.claimId,
-      type: change.type,
-      statement: redactText(change.statement || '').text,
-      change: change.change,
-      reason: change.reason,
-      fields: (change.fields || []).map((field) => ({
-        field: field.field,
-        from:
-          field.from == null ? field.from : redactText(String(field.from)).text,
-        to: field.to == null ? field.to : redactText(String(field.to)).text,
-      })),
-    });
-  }
-  return { ...stored, changes: filtered };
-}
-
-/**
- * Reviewer view. The author and every lead see only the items, alerts and
- * recommendations whose evidence sources they may read themselves. Counts are
- * recomputed over that filtered set so they never describe hidden content.
- */
-export async function buildReviewerView({ handover, project, user }) {
-  if (!roleOf(project, user._id)) {
-    throw forbidden('You do not have access to this handover');
-  }
-  const sourceById = await loadSourceMap(project._id);
-  const allItems = handover.items || [];
-  const visibleItems = allItems.filter((item) =>
-    (item.citations || []).every((citation) =>
-      sourceVisibleTo(sourceById.get(String(citation.sourceId)), project, user._id),
-    ),
-  );
-  const hiddenItems = allItems.length - visibleItems.length;
-
-  const withheld = await withheldForViewer({
-    handover,
-    project,
-    sourceById,
-    userId: user._id,
-  });
-
-  const referencedIds = new Set();
-  for (const entry of [...(handover.recommendations || []), ...(handover.alerts || [])]) {
-    for (const id of entry.claimIds || []) referencedIds.add(String(id));
-  }
-  const referenceVisibility = await claimVisibilityFor({
-    project,
-    sourceById,
-    userId: user._id,
-    claimIds: [...referencedIds],
-  });
-
-  const visibleItemIds = new Set(visibleItems.map((item) => String(item.claimId)));
-  const referencesVisible = (entry) =>
-    (entry.claimIds || []).length === 0
-      ? true
-      : entry.claimIds.every(
-          (id) =>
-            referenceVisibility.get(String(id)) === true && visibleItemIds.has(String(id)),
-        );
-
-  const recommendations = (handover.recommendations || []).filter(referencesVisible);
-  const alerts = (handover.alerts || [])
-    .filter(referencesVisible)
-    .map((alert) => {
-      const plain = typeof alert.toObject === 'function' ? alert.toObject() : alert;
-      if (plain.code === 'restricted_items_excluded') {
-        const count = withheld.byReason.permissions + withheld.byReason.author_permissions;
-        if (count === 0) return null;
-        return {
-          ...plain,
-          message: `${count} item(s) in this handover were excluded because the author or the recipient is not authorized to read their source. Details are intentionally not shown.`,
-        };
-      }
-      if (plain.code === 'confirmed_answers_unshared') {
-        // The stored count came from the author's view; keep the reminder but
-        // never repeat a number this reviewer cannot verify.
-        return {
-          ...plain,
-          message:
-            'Some confirmed answers are withheld until a lead shares them with the project. Use the share action on the matching item.',
-        };
-      }
-      return plain;
-    })
-    .filter(Boolean);
-
-  const [feedbackRows, deliveryRows] = await Promise.all([
-    HandoverFeedback.find({ handover: handover._id }).sort({ createdAt: -1 }).limit(50).lean(),
-    Delivery.find({ handover: handover._id }).sort({ createdAt: -1 }).limit(10).lean(),
-  ]);
-
-  // The stored snapshot was captured from the author's view. Recompute every
-  // aggregate from claims this reviewer may read so no number or sentence
-  // describes a source they cannot open.
-  const { claims: reviewerClaims } = await loadVisibleClaims({
-    project,
-    userId: user._id,
-  });
-  const reviewerState = reconstructState({
-    project,
-    claims: reviewerClaims,
-    staleDays: env.staleDays,
-  });
-  const reviewerSnapshot = {
-    ...handover.snapshot,
-    counts: reviewerState.counts,
-    phase: reviewerState.phase,
-    readinessScore: reviewerState.readinessScore,
-    lastActivityAt: reviewerState.lastActivityAt,
-    activityWindow: reviewerState.activityWindow,
-    generatedSummary: `Handover for ${
-      handover.recipientSnapshot?.name || 'the recipient'
-    }: ${summarizeCounts(reviewerState)}`,
-  };
-  const freshness = await freshnessForViewer({
-    handover,
-    project,
-    sourceById,
-    userId: user._id,
-  });
-
-  return {
-    id: handover._id,
-    projectId: handover.project,
-    recipient: handover.recipient,
-    recipientSnapshot: handover.recipientSnapshot,
-    roleTemplate: handover.roleTemplate,
-    status: handover.status,
-    version: handover.version,
-    createdBy: handover.createdBy,
-    createdBySnapshot: handover.createdBySnapshot,
-    createdAt: handover.createdAt,
-    updatedAt: handover.updatedAt,
-    reviewer: handover.reviewer,
-    approvedAt: handover.approvedAt,
-    approvedBySnapshot: handover.approvedBySnapshot,
-    rejectedAt: handover.rejectedAt,
-    rejectionNote: handover.rejectionNote,
-    reopenedAt: handover.reopenedAt,
-    sharedAt: handover.sharedAt,
-    shareOpenedAt: handover.shareOpenedAt || null,
-    shareLastOpenedAt: handover.shareLastOpenedAt || null,
-    shareOpenCount: handover.shareOpenCount || 0,
-    reminderSentAt: handover.reminderSentAt || null,
-    acknowledgedAt: handover.acknowledgedAt,
-    shareExpiresAt: handover.shareExpiresAt,
-    // Only a hash is stored, so the link itself is released once by the share
-    // response and cannot be recovered by reading the handover later.
-    sharePath: null,
-    shareActive: Boolean(handover.shareTokenHash),
-    shareRevokedAt: handover.revokedAt || null,
-    shareRevokedReason: handover.revokedReason || null,
-    feedback: feedbackRows.map((row) => ({
-      id: row._id,
-      claimId: row.claimId || null,
-      authorName: row.authorSnapshot?.name || 'Recipient',
-      authorRole: row.authorSnapshot?.role || null,
-      message: row.message,
-      status: row.status,
-      createdAt: row.createdAt,
-      resolvedAt: row.resolvedAt || null,
-      resolutionNote: row.resolutionNote || null,
-    })),
-    deliveries: deliveryRows.map((row) => ({
-      id: row._id,
-      kind: row.kind,
-      channel: row.channel,
-      status: row.status,
-      detail: row.detail,
-      createdAt: row.createdAt,
-    })),
-    items: visibleItems.map((item) => renderItem(item, { recipient: false })),
-    alerts,
-    recommendations,
-    withheld,
-    viewerLimits: {
-      someItemsHiddenByPermissions: hiddenItems > 0,
-      note:
-        hiddenItems > 0
-          ? 'Some items are hidden because you are not authorized to read their source. Counts below include only items you can read.'
-          : undefined,
-    },
-    redactions: {
-      count: handover.redactions?.count || 0,
-      kinds: handover.redactions?.kinds || [],
-    },
-    snapshot: reviewerSnapshot,
-    generation: handover.generation,
-    permissionsCheckedAt: handover.permissionsCheckedAt,
-    lastAccessedAt: handover.lastAccessedAt,
-    freshness,
-    ...(await lifecycleFields(handover)),
-    history: await predecessorHistory(handover),
-    counts: summarizeReview({ items: visibleItems }),
-  };
-}
-
-export function summarizeReview(handover) {
-  const items = handover.items || [];
-  return {
-    total: items.length,
-    pending: items.filter((item) => item.decision === 'pending').length,
-    accepted: items.filter((item) => item.decision === 'accepted').length,
-    edited: items.filter((item) => item.decision === 'edited').length,
-    rejected: items.filter((item) => item.decision === 'rejected').length,
-    withoutEvidence: items.filter((item) => item.acceptedWithoutEvidence).length,
-  };
-}
-
-function itemSourceRemoved(item, sourceById) {
-  const citations = item.citations || [];
-  if (citations.length === 0) return false;
-  return citations.some((citation) => {
-    const source = sourceById.get(String(citation.sourceId));
-    return !source || Boolean(source.deletedAt);
-  });
-}
-
-/**
- * The stored freshness diff was captured from the author's view, so it may
- * quote statements whose source the recipient can no longer open. Re-check
- * each changed claim against the recipient's live permissions and drop the
- * text of anything they are not entitled to read.
- */
-async function recipientFreshness({ handover, sourceById, project, userId }) {
-  const freshness = handover.freshness || { status: 'current' };
-  const changes = freshness.changes || [];
-  const base = {
-    status: freshness.status,
-    checkedAt: freshness.checkedAt,
-    outdatedAt: freshness.outdatedAt,
-  };
-  if (changes.length === 0) return { ...base, changes: [] };
-
-  const claimIds = [
-    ...new Set(changes.map((entry) => entry.claimId).filter(Boolean).map(String)),
-  ];
-  const claims = await Claim.find({ _id: { $in: claimIds }, project: project._id })
-    .select('_id status')
-    .lean();
-  const evidence = await Evidence.find({ claim: { $in: claims.map((claim) => claim._id) } }).lean();
-  const evidenceByClaim = new Map();
-  for (const entry of evidence) {
-    const key = String(entry.claim);
-    if (!evidenceByClaim.has(key)) evidenceByClaim.set(key, []);
-    evidenceByClaim.get(key).push(entry);
-  }
-  const visibleById = new Map(
-    claims.map((claim) => [
-      String(claim._id),
-      claim.status !== 'superseded' &&
-        claimVisibleTo({
-          evidence: evidenceByClaim.get(String(claim._id)) || [],
-          sourceById,
-          project,
-          userId,
-        }),
-    ]),
-  );
-
-  return {
-    ...base,
-    changes: changes.map((entry) => {
-      if (visibleById.get(String(entry.claimId)) === true) return { ...entry };
-      return {
-        claimId: entry.claimId,
-        type: entry.type,
-        change: entry.change,
-        reason: entry.reason,
-        statement: null,
-        withheld: true,
-      };
-    }),
-  };
-}
-
-/**
- * Recipient view. Permissions are re-evaluated at read time, not trusted from
- * the moment the handover was generated: a source that became restricted (or a
- * recipient removed from the project) immediately removes the linked items.
- * Item statuses and owners are also refreshed from the live claims so the
- * recipient never acts on a snapshot the project has already moved past.
- */
-export async function buildRecipientView({ handover, project, user, req, auditActor }) {
-  if (!roleOf(project, user._id)) {
-    throw forbidden('You do not have access to this handover');
-  }
-  const sourceById = await loadSourceMap(project._id);
-  const items = [];
-  let revoked = 0;
-  let supersededItems = 0;
-  let changedItemCount = 0;
-  const removed = {
-    permissions: 0,
-    source_removed: 0,
-    superseded: 0,
-    evidence_missing: 0,
-  };
-
-  const itemClaimIds = (handover.items || [])
-    .map((item) => item.claimId)
-    .filter(Boolean);
-  const liveClaims = await Claim.find({ _id: { $in: itemClaimIds }, project: project._id })
-    .select('_id status ownerName ownerUser retiredAt')
-    .lean();
-  const liveById = new Map(
-    liveClaims.map((claim) => [
-      String(claim._id),
-      {
-        status: claim.status,
-        ownerName: claim.ownerName || null,
-        ownerUserId: claim.ownerUser ? String(claim.ownerUser) : null,
-        retired: Boolean(claim.retiredAt),
-      },
-    ]),
-  );
-
-  for (const item of handover.items || []) {
-    if (!['accepted', 'edited'].includes(item.decision)) continue;
-
-    // A retired claim (source removed or re-ingested away) or a conflict
-    // resolution that superseded this statement must not reach the recipient.
-    const live = liveById.get(String(item.claimId));
-    if (!live || live.retired) {
-      supersededItems += 1;
-      removed[itemSourceRemoved(item, sourceById) ? 'source_removed' : 'superseded'] += 1;
-      continue;
-    }
-    if (live.status === 'superseded') {
-      supersededItems += 1;
-      removed.superseded += 1;
-      continue;
-    }
-
-    const allVisible = (item.citations || []).every((citation) =>
-      sourceVisibleTo(sourceById.get(String(citation.sourceId)), project, user._id),
-    );
-    if (!allVisible) {
-      revoked += 1;
-      removed.permissions += 1;
-      continue;
-    }
-
-    const hasVerifiedEvidence = (item.citations || []).some(
-      (citation) => citation.validation !== 'failed',
-    );
-    if (!hasVerifiedEvidence && !item.acceptedWithoutEvidence) {
-      revoked += 1;
-      removed.evidence_missing += 1;
-      continue;
-    }
-
-    const rendered = renderItem(item, { recipient: true });
-    const statusChanged = live.status !== item.status;
-    const ownerNameChanged = live.ownerName !== (item.ownerName || null);
-    const ownerIdChanged =
-      live.ownerUserId !== (item.ownerUser ? String(item.ownerUser) : null);
-    const ownerChanged = ownerNameChanged || ownerIdChanged;
-    if (statusChanged || ownerChanged) changedItemCount += 1;
-    rendered.status = live.status;
-    rendered.ownerName = live.ownerName;
-    rendered.ownerUserId = live.ownerUserId;
-    rendered.changedSinceApproval = statusChanged || ownerChanged;
-    rendered.previousStatus = statusChanged ? item.status : undefined;
-    rendered.previousOwnerName = ownerNameChanged ? item.ownerName || null : undefined;
-    items.push(rendered);
-  }
-
-  const checkedAt = new Date();
-  const hasChanges = revoked > 0 || supersededItems > 0 || changedItemCount > 0;
-
-  // The snapshot was captured from the author's view. Rebuild its counts and
-  // summary from claims this recipient may read so no aggregate describes a
-  // source they cannot open.
-  const { claims: recipientClaims } = await loadVisibleClaims({
-    project,
-    userId: user._id,
-  });
-  const recipientState = reconstructState({
-    project,
-    claims: recipientClaims,
-    staleDays: env.staleDays,
-  });
-  const recipientSnapshot = {
-    ...handover.snapshot,
-    counts: recipientState.counts,
-    phase: recipientState.phase,
-    readinessScore: recipientState.readinessScore,
-    lastActivityAt: recipientState.lastActivityAt,
-    activityWindow: recipientState.activityWindow,
-    generatedSummary: `Handover for ${
-      handover.recipientSnapshot?.name || user.name
-    }: ${summarizeCounts(recipientState)}`,
-  };
-
-  // Alerts and recommendations quote claim statements, so they are re-filtered
-  // against live source permissions alongside the items themselves.
-  const referencedIds = new Set();
-  for (const entry of [...(handover.recommendations || []), ...(handover.alerts || [])]) {
-    for (const id of entry.claimIds || []) referencedIds.add(String(id));
-  }
-  const referenceVisibility = new Map();
-  if (referencedIds.size > 0) {
-    const claims = await Claim.find({
-      _id: { $in: [...referencedIds] },
-      project: project._id,
-    })
-      .select('_id')
-      .lean();
-    const evidence = await Evidence.find({
-      claim: { $in: claims.map((claim) => claim._id) },
-    }).lean();
-    const evidenceByClaim = new Map();
-    for (const entry of evidence) {
-      const key = String(entry.claim);
-      if (!evidenceByClaim.has(key)) evidenceByClaim.set(key, []);
-      evidenceByClaim.get(key).push(entry);
-    }
-    for (const claim of claims) {
-      referenceVisibility.set(
-        String(claim._id),
-        claimVisibleTo({
-          evidence: evidenceByClaim.get(String(claim._id)) || [],
-          sourceById,
-          project,
-          userId: user._id,
-        }),
-      );
-    }
-  }
-  const referencesVisible = (entry) =>
-    (entry.claimIds || []).every((id) => referenceVisibility.get(String(id)) === true);
-
-  const recommendations = (handover.recommendations || [])
-    .filter(referencesVisible)
-    .map((entry) => {
-      const plain = typeof entry.toObject === 'function' ? entry.toObject() : entry;
-      return {
-        ...plain,
-        title: redactText(plain.title || '').text,
-        reason: plain.reason ? redactText(plain.reason).text : plain.reason,
-      };
-    });
-  const alerts = (handover.alerts || [])
-    .filter((alert) => alert.audience === 'recipient' && referencesVisible(alert))
-    .map((alert) => {
-      const plain = typeof alert.toObject === 'function' ? alert.toObject() : alert;
-      return { ...plain, message: redactText(plain.message || '').text };
-    });
-
-  const recipientName = String(handover.recipientSnapshot?.name || user.name || '')
-    .trim()
-    .toLowerCase();
-  const recipientId = String(user._id);
-  const mini = (item) => ({
-    claimId: item.claimId,
-    type: item.type,
-    statement: item.statement,
-    status: item.status,
-    ownerName: item.ownerName,
-    ownerUserId: item.ownerUser ? String(item.ownerUser) : null,
-    dueAt: item.dueAt,
-    changedSinceApproval: Boolean(item.changedSinceApproval),
-  });
-  const firstWeek = {
-    windowDays: 7,
-    // Items imported before owner accounts were linked only carry a name, so
-    // the fallback keeps their "you own this" board working until re-ingest.
-    youOwn: items
-      .filter((item) =>
-        item.ownerUser
-          ? String(item.ownerUser) === recipientId
-          : Boolean(item.ownerName) && item.ownerName.trim().toLowerCase() === recipientName,
-      )
-      .map(mini),
-    blocked: items.filter((item) => item.status === 'blocked').map(mini),
-    doFirst: recommendations.slice(0, 3).map((entry) => ({
-      kind: entry.kind,
-      priority: entry.priority,
-      title: entry.title,
-      reason: entry.reason,
-      claimIds: entry.claimIds,
-      inferred: true,
-    })),
-  };
-
-  await Handover.updateOne({ _id: handover._id }, { $set: { lastAccessedAt: checkedAt } });
-
-  // One audit row per recipient per hour: a recipient reloading the page is
-  // normal use, not a new event. Anonymous demo visitors share that window
-  // and are never attributed to the recipient's account.
-  const auditViewer = auditActor === undefined ? user : auditActor;
-  const auditWindowStart = new Date(checkedAt.getTime() - 3_600_000);
-  const recentView = await AuditEvent.findOne({
-    project: project._id,
-    action: 'handover.recipient_viewed',
-    targetId: handover._id,
-    createdAt: { $gte: auditWindowStart },
-  })
-    .select('_id')
-    .lean();
-
-  if (!recentView) {
-    await recordAudit({
-      projectId: project._id,
-      actor: auditViewer || { name: 'Anonymous share-link visitor' },
-      action: 'handover.recipient_viewed',
-      targetType: 'handover',
-      targetId: handover._id,
-      targetLabel: `Handover v${handover.version}`,
-      meta: {
-        revokedItems: revoked,
-        supersededItems,
-        changedItemCount,
-        anonymous: !auditViewer,
-      },
-      req,
-    });
-  }
-
-  if (revoked > 0 || supersededItems > 0 || changedItemCount > 0) {
-    const recentCheck = await AuditEvent.findOne({
-      project: project._id,
-      action: 'handover.permissions_rechecked',
-      targetId: handover._id,
-      createdAt: { $gte: auditWindowStart },
-    })
-      .select('_id')
-      .lean();
-
-    if (recentCheck) {
-      // Fold repeated rechecks into the hour's row instead of writing one
-      // event per open; the latest counts stay accurate.
-      await AuditEvent.updateOne(
-        { _id: recentCheck._id },
-        {
-          $inc: { 'meta.rechecks': 1 },
-          $set: {
-            'meta.revokedItems': revoked,
-            'meta.supersededItems': supersededItems,
-            'meta.changedItemCount': changedItemCount,
-            'meta.removed': removed,
-            'meta.lastCheckedAt': checkedAt,
-          },
-        },
-      );
-    } else {
-      await recordAudit({
-        projectId: project._id,
-        actor: { name: 'threadline-permissions' },
-        action: 'handover.permissions_rechecked',
-        targetType: 'handover',
-        targetId: handover._id,
-        targetLabel: `Handover v${handover.version}`,
-        meta: {
-          revokedItems: revoked,
-          supersededItems,
-          changedItemCount,
-          removed,
-          rechecks: 1,
-          firstCheckedAt: checkedAt,
-          lastCheckedAt: checkedAt,
-          reason: 'Access re-evaluated when the recipient opened the handover',
-        },
-        req,
-      });
-    }
-  }
-
-  const freshness = await recipientFreshness({
-    handover,
-    sourceById,
-    project,
-    userId: user._id,
-  });
-
-  return {
-    id: handover._id,
-    projectId: handover.project,
-    recipientSnapshot: handover.recipientSnapshot,
-    createdBySnapshot: handover.createdBySnapshot,
-    roleTemplate: handover.roleTemplate,
-    status: handover.status,
-    version: handover.version,
-    approvedAt: handover.approvedAt,
-    sharedAt: handover.sharedAt,
-    acknowledgedAt: handover.acknowledgedAt,
-    items,
-    alerts,
-    recommendations,
-    firstWeek,
-    redactions: {
-      count: handover.redactions?.count || 0,
-      kinds: handover.redactions?.kinds || [],
-    },
-    snapshot: recipientSnapshot,
-    freshness,
-    ...(await lifecycleFields(handover)),
-    history: await predecessorHistory(handover),
-    // The acknowledgement record belongs to the recipient, but its revoked
-    // list names items they may no longer read. Keep only what they saw and
-    // the integrity hashes of those statements.
-    acknowledgement: handover.acknowledgement
-      ? {
-          at: handover.acknowledgement.at,
-          version: handover.acknowledgement.version,
-          shownItemIds: handover.acknowledgement.shownItemIds || [],
-          statementHashes: handover.acknowledgement.statementHashes || {},
-        }
-      : {},
-    permissionRecheck: {
-      checkedAt,
-      // Deliberately no numeric counts: a number would describe items the
-      // recipient may not read. Per-item "changed since approval" labels below
-      // carry the detail they are entitled to.
-      contentChanged: hasChanges,
-      note: hasChanges
-        ? 'Some items changed since this handover was approved. The current state may differ from what you acknowledged.'
-        : undefined,
-    },
-  };
-}
-
-/**
- * Re-evaluates every live handover after connected-source content changed and
- * records an outdated status with a readable diff. Runs as the pipeline, using
- * the recipient's visibility so the stored diff matches what they would see.
- */
 export async function refreshOutdatedHandovers({ projectId, req } = {}) {
   const project = await Project.findById(projectId);
   if (!project) return 0;
@@ -946,9 +150,14 @@ export async function refreshOutdatedHandovers({ projectId, req } = {}) {
   return transitioned;
 }
 
-export async function saveVersion(handover, actor, reason, { changedClaimIds } = {}) {
+export async function saveVersion(
+  handover,
+  actor,
+  reason,
+  { changedClaimIds, session } = {},
+) {
   handover.version = (handover.version || 0) + 1;
-  await handover.save();
+  await handover.save(session ? { session } : undefined);
 
   // Only per-item review actions ask for a diff. A diff stores the changed
   // items instead of repeating all N items (and their quotes) in every row;
@@ -973,14 +182,22 @@ export async function saveVersion(handover, actor, reason, { changedClaimIds } =
     snapshot,
   };
   try {
-    await HandoverVersion.create(row);
+    if (session) {
+      await HandoverVersion.create([row], { session });
+    } else {
+      await HandoverVersion.create(row);
+    }
   } catch (error) {
     // Two saves that raced past the read produced the same version number.
     // Move this write to the next free number instead of losing its history.
     if (error?.code !== 11000) throw error;
     handover.version += 1;
-    await handover.save();
-    await HandoverVersion.create({ ...row, version: handover.version });
+    await handover.save(session ? { session } : undefined);
+    if (session) {
+      await HandoverVersion.create([{ ...row, version: handover.version }], { session });
+    } else {
+      await HandoverVersion.create({ ...row, version: handover.version });
+    }
   }
 }
 
@@ -1036,16 +253,12 @@ async function shareWithheldConfirmation({ handover, project, actor, claimId }) 
     (entry) => String(entry.claimId) !== String(claim._id),
   );
   if (handover.withheld) {
-    const byType = {};
-    const byReason = { permissions: 0, author_permissions: 0, template: 0, unverified: 0 };
-    for (const entry of entries) {
-      byType[entry.claimType] = (byType[entry.claimType] || 0) + 1;
-      if (entry.reason in byReason) byReason[entry.reason] += 1;
-    }
-    handover.withheld.entries = entries;
-    handover.withheld.total = entries.length;
-    handover.withheld.byType = byType;
-    handover.withheld.byReason = byReason;
+    const tally = tallyWithheld(entries);
+    handover.withheld.entries = tally.entries;
+    handover.withheld.total = tally.total;
+    handover.withheld.byType = tally.byType;
+    handover.withheld.byReason = tally.byReason;
+    const { byReason } = tally;
     handover.alerts = (handover.alerts || []).filter(
       (alert) => alert.code !== 'confirmed_answers_unshared',
     );
@@ -1352,7 +565,7 @@ export async function approveHandover({ handover, project, actor, note, req }) {
   // cannot see must not deadlock approval; accepted ones still block it because
   // a lead may only vouch for evidence they can read themselves.
   const readableItems = allItems.filter(
-    (item) => citationsVisibleTo([item], sourceById, project, actor._id).length === 0,
+    (item) => hiddenCitationItems([item], sourceById, project, actor._id).length === 0,
   );
   const pending = readableItems.filter((item) => item.decision === 'pending');
   if (pending.length > 0) {
@@ -1365,7 +578,7 @@ export async function approveHandover({ handover, project, actor, note, req }) {
   const approvedItems = allItems.filter((item) =>
     ['accepted', 'edited'].includes(item.decision),
   );
-  const hidden = citationsVisibleTo(approvedItems, sourceById, project, actor._id);
+  const hidden = hiddenCitationItems(approvedItems, sourceById, project, actor._id);
   if (hidden.length > 0) {
     throw forbidden(
       'You cannot approve this handover because you are not authorized to read the evidence behind some accepted items',
@@ -1378,10 +591,13 @@ export async function approveHandover({ handover, project, actor, note, req }) {
   handover.approvedAt = new Date();
   handover.approvedBySnapshot = { name: actor.name, email: actor.email };
   if (note) handover.reviewNote = String(note).slice(0, 600);
-  await saveVersion(
-    handover,
-    actor,
-    `approved by ${actor.name} with ${approvedItems.length} item(s)`,
+  await withOptionalTransaction((session) =>
+    saveVersion(
+      handover,
+      actor,
+      `approved by ${actor.name} with ${approvedItems.length} item(s)`,
+      { session },
+    ),
   );
 
   await recordAudit({
@@ -1422,7 +638,9 @@ export async function rejectHandover({ handover, project, actor, note, req }) {
   handover.rejectionNote = reason.slice(0, 600);
   // The note stays on the handover for the author and leads; the version
   // reason is world-readable within the handover and must not embed it.
-  await saveVersion(handover, actor, 'rejected');
+  await withOptionalTransaction((session) =>
+    saveVersion(handover, actor, 'rejected', { session }),
+  );
 
   await recordAudit({
     projectId: project._id,
@@ -1460,7 +678,9 @@ export async function reopenHandover({ handover, project, actor, req }) {
 
   handover.status = 'draft';
   handover.reopenedAt = new Date();
-  await saveVersion(handover, actor, 'reopened for further review');
+  await withOptionalTransaction((session) =>
+    saveVersion(handover, actor, 'reopened for further review', { session }),
+  );
 
   await recordAudit({
     projectId: project._id,
@@ -1485,18 +705,18 @@ export function hashShareToken(token) {
  * share link is revoked. The old records stay readable as history, but the
  * recipient can no longer act on two live handovers at once.
  */
-async function supersedeEarlierReleases({ handover, project, actor, req }) {
+async function supersedeEarlierReleases({ handover, project, actor, session }) {
   let cursor = handover.regeneratedFrom;
-  if (!cursor) return 0;
+  const events = [];
+  if (!cursor) return events;
   const seen = new Set([String(handover._id)]);
-  let superseded = 0;
 
   for (let depth = 0; cursor && depth < 20; depth += 1) {
     const id = String(cursor);
     if (seen.has(id)) break;
     seen.add(id);
 
-    const earlier = await Handover.findById(id);
+    const earlier = await useSession(Handover.findById(id), session);
     if (!earlier) break;
     const next = earlier.regeneratedFrom;
     if (!['shared', 'acknowledged'].includes(earlier.status)) {
@@ -1515,23 +735,11 @@ async function supersedeEarlierReleases({ handover, project, actor, req }) {
       earlier.revokedAt = new Date();
       earlier.revokedReason = 'Superseded by a newer handover';
     }
-    await saveVersion(earlier, actor, 'superseded by a newer handover');
-
-    await recordAudit({
-      projectId: project._id,
-      actor,
-      action: 'handover.superseded',
-      targetType: 'handover',
-      targetId: earlier._id,
-      targetLabel: `Handover v${earlier.version}`,
-      meta: { supersededBy: String(handover._id), shareRevoked: hadLink },
-      req,
-      critical: true,
-    });
-    superseded += 1;
+    await saveVersion(earlier, actor, 'superseded by a newer handover', { session });
+    events.push({ handover: earlier, hadLink });
     cursor = next;
   }
-  return superseded;
+  return events;
 }
 
 export async function shareHandover({
@@ -1581,22 +789,35 @@ export async function shareHandover({
   handover.shareLastOpenedAt = undefined;
   handover.shareOpenCount = 0;
   handover.reminderSentAt = undefined;
-  await saveVersion(
-    handover,
-    actor,
-    rotating
-      ? 'share link rotated; the previous link was invalidated'
-      : 'shared with recipient',
-  );
 
-  // A regenerated handover becomes current only when it is shared; the
-  // earlier release is closed at the same moment.
-  const supersededEarlier = await supersedeEarlierReleases({
-    handover,
-    project,
-    actor,
-    req,
+  // The share and the closing of earlier releases in the regeneration chain
+  // must land together: a half-applied share would leave two live handovers.
+  const supersededEvents = await withOptionalTransaction(async (session) => {
+    await saveVersion(
+      handover,
+      actor,
+      rotating
+        ? 'share link rotated; the previous link was invalidated'
+        : 'shared with recipient',
+      { session },
+    );
+    return supersedeEarlierReleases({ handover, project, actor, session });
   });
+
+  for (const event of supersededEvents) {
+    await recordAudit({
+      projectId: project._id,
+      actor,
+      action: 'handover.superseded',
+      targetType: 'handover',
+      targetId: event.handover._id,
+      targetLabel: `Handover v${event.handover.version}`,
+      meta: { supersededBy: String(handover._id), shareRevoked: event.hadLink },
+      req,
+      critical: true,
+    });
+  }
+  const supersededEarlier = supersededEvents.length;
 
   await recordAudit({
     projectId: project._id,
@@ -1641,7 +862,9 @@ export async function revokeShare({ handover, project, actor, reason, req }) {
   handover.shareExpiresAt = undefined;
   handover.revokedAt = new Date();
   handover.revokedReason = String(reason || 'Revoked by the author').slice(0, 600);
-  await saveVersion(handover, actor, 'share link revoked');
+  await withOptionalTransaction((session) =>
+    saveVersion(handover, actor, 'share link revoked', { session }),
+  );
 
   await recordAudit({
     projectId: project._id,
@@ -1689,10 +912,13 @@ export async function detachMemberFromHandovers({ project, userId, actor, req })
       handover.shareExpiresAt = undefined;
       handover.revokedAt = new Date();
       handover.revokedReason = 'The recipient was removed from the project';
-      await saveVersion(
-        handover,
-        actor,
-        'share link revoked because the recipient left the project',
+      await withOptionalTransaction((session) =>
+        saveVersion(
+          handover,
+          actor,
+          'share link revoked because the recipient left the project',
+          { session },
+        ),
       );
       revoked += 1;
 
@@ -1777,8 +1003,11 @@ export async function acknowledgeHandover({
       });
       continue;
     }
-    const visible = (item.citations || []).every((citation) =>
-      sourceVisibleTo(sourceById.get(String(citation.sourceId)), project, actor._id),
+    const visible = citationsVisibleTo(
+      item.citations,
+      sourceById,
+      project,
+      actor._id,
     );
     if (!visible) {
       revokedItems.push({ claimId: item.claimId, type: item.type, reason: 'permissions' });
@@ -1844,7 +1073,7 @@ export async function acknowledgeHandover({
  * stored diff is rendered from the recipient's visibility so it never reveals
  * a source they cannot open.
  */
-export async function compareHandover({ handover, project }) {
+export async function compareHandover({ handover, project, actor }) {
   const sourceById = await loadSourceMap(project._id);
   const template = TEMPLATES[handover.roleTemplate] || TEMPLATES.onboarding;
   const recipientId = handover.recipient;
@@ -1860,6 +1089,21 @@ export async function compareHandover({ handover, project }) {
     if (!evidenceByClaim.has(key)) evidenceByClaim.set(key, []);
     evidenceByClaim.get(key).push(entry);
   }
+
+  // The stored diff is built for recipient+author visibility. A different
+  // reviewer may hold fewer permissions, so every change is checked against
+  // the person actually asking before it is returned.
+  const claimById = new Map(claims.map((claim) => [String(claim._id), claim]));
+  const viewerCanRead = (claimId) => {
+    if (!actor) return true;
+    if (!claimById.get(String(claimId))) return false;
+    return claimVisibleTo({
+      evidence: evidenceByClaim.get(String(claimId)) || [],
+      sourceById,
+      project,
+      userId: actor._id,
+    });
+  };
 
   const current = new Map();
   for (const claim of claims) {
@@ -1889,6 +1133,7 @@ export async function compareHandover({ handover, project }) {
   for (const item of handover.items || []) {
     const live = current.get(String(item.claimId));
     if (!live) {
+      if (!viewerCanRead(item.claimId)) continue;
       counts.removed += 1;
       changes.push({
         claimId: item.claimId,
@@ -1911,7 +1156,7 @@ export async function compareHandover({ handover, project }) {
         to: live.ownerName || null,
       });
     }
-    if (fields.length > 0) {
+    if (fields.length > 0 && viewerCanRead(item.claimId)) {
       counts.updated += 1;
       changes.push({
         claimId: item.claimId,
@@ -1925,6 +1170,7 @@ export async function compareHandover({ handover, project }) {
   }
 
   for (const claim of current.values()) {
+    if (!viewerCanRead(claim._id)) continue;
     counts.added += 1;
     changes.push({
       claimId: claim._id,
@@ -2018,39 +1264,48 @@ export async function regenerateHandover({ handover, project, actor, req }) {
   let target = handover;
 
   if (released) {
-    target = await Handover.create({
-      project: handover.project,
-      recipient: handover.recipient,
-      recipientSnapshot: handover.recipientSnapshot,
-      roleTemplate: handover.roleTemplate,
-      status: 'draft',
-      createdBy: actor._id,
-      createdBySnapshot: { name: actor.name, email: actor.email },
-      items: composition.items,
-      alerts: composition.alerts,
-      recommendations: composition.recommendations,
-      withheld: composition.withheld,
-      redactions: composition.redactions,
-      snapshot: composition.snapshot,
-      version: 1,
-      generation: composition.generation,
-      regeneratedFrom: handover._id,
-      // The previous acknowledgement is referenced, not copied: this record
-      // is a draft and must not display data the recipient acknowledged on a
-      // different handover. The old record keeps its own acknowledgement.
-      acknowledgedFrom:
-        handover.status === 'acknowledged' ? handover._id : undefined,
-      freshness: { status: 'current', checkedAt: new Date(), changes: [] },
-    });
+    target = await withOptionalTransaction(async (session) => {
+      const created = new Handover({
+        project: handover.project,
+        recipient: handover.recipient,
+        recipientSnapshot: handover.recipientSnapshot,
+        roleTemplate: handover.roleTemplate,
+        status: 'draft',
+        createdBy: actor._id,
+        createdBySnapshot: { name: actor.name, email: actor.email },
+        items: composition.items,
+        alerts: composition.alerts,
+        recommendations: composition.recommendations,
+        withheld: composition.withheld,
+        redactions: composition.redactions,
+        snapshot: composition.snapshot,
+        version: 1,
+        generation: composition.generation,
+        regeneratedFrom: handover._id,
+        // The previous acknowledgement is referenced, not copied: this record
+        // is a draft and must not display data the recipient acknowledged on a
+        // different handover. The old record keeps its own acknowledgement.
+        acknowledgedFrom:
+          handover.status === 'acknowledged' ? handover._id : undefined,
+        freshness: { status: 'current', checkedAt: new Date(), changes: [] },
+      });
+      await created.save(session ? { session } : undefined);
 
-    await HandoverVersion.create({
-      handover: target._id,
-      project: project._id,
-      version: 1,
-      reason: `regenerated from v${handover.version} (${carried} kept, ${added} new, ${dropped} dropped)`,
-      actor: actor._id,
-      actorName: actor.name,
-      snapshot: target.toObject(),
+      const row = {
+        handover: created._id,
+        project: project._id,
+        version: 1,
+        reason: `regenerated from v${handover.version} (${carried} kept, ${added} new, ${dropped} dropped)`,
+        actor: actor._id,
+        actorName: actor.name,
+        snapshot: created.toObject(),
+      };
+      if (session) {
+        await HandoverVersion.create([row], { session });
+      } else {
+        await HandoverVersion.create(row);
+      }
+      return created;
     });
   } else {
     handover.items = composition.items;
@@ -2078,10 +1333,13 @@ export async function regenerateHandover({ handover, project, actor, req }) {
     handover.acknowledgement = { shownItemIds: [], revokedItems: [], statementHashes: {} };
     handover.freshness = { status: 'current', checkedAt: new Date(), changes: [] };
 
-    await saveVersion(
-      handover,
-      actor,
-      `regenerated from current state (${carried} kept, ${added} new, ${dropped} dropped, ${changed} reset)`,
+    await withOptionalTransaction((session) =>
+      saveVersion(
+        handover,
+        actor,
+        `regenerated from current state (${carried} kept, ${added} new, ${dropped} dropped, ${changed} reset)`,
+        { session },
+      ),
     );
   }
 
@@ -2107,231 +1365,7 @@ export async function regenerateHandover({ handover, project, actor, req }) {
   return { carried, added, dropped, changed, createdNew: released, handover: target };
 }
 
-/**
- * Older releases wrote the first 80 characters of an item statement into the
- * version reason. Strip any quoted tail and the free-text note that followed
- * an em dash, then redact, so historical rows obey today's rules too.
- */
-export function sanitizeVersionReason(reason) {
-  const text = String(reason ?? '')
-    // Oldest rows put the statement before an em-dash note; strip the note
-    // first so the quoted tail becomes the end of the string and the second
-    // pass can remove it too.
-    .replace(/\s+—\s+[\s\S]*$/, '')
-    .replace(/\s+"[^"]*"\s*$/, '')
-    .trim();
-  return redactText(text).text || 'Changed';
-}
-
-function visibleSnapshotItems(items, { sourceById, project, userId }) {
-  const visible = [];
-  const hidden = [];
-  for (const item of items || []) {
-    const readable = (item.citations || []).every((citation) =>
-      sourceVisibleTo(sourceById.get(String(citation.sourceId)), project, userId),
-    );
-    if (readable) visible.push(item);
-    else hidden.push(item);
-  }
-  return { visible, hidden };
-}
-
-const RESTRICTED_STATEMENT = 'A restricted item changed';
-
-export async function listVersions(handoverId, { limit = 50, cursor = null } = {}) {
-  const query = { handover: handoverId };
-  if (cursor) query.version = { $lt: cursor };
-  const rows = await HandoverVersion.find(query)
-    .select('-snapshot')
-    .sort({ version: -1 })
-    .limit(limit + 1)
-    .lean();
-
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
-  return {
-    versions: page.map((entry) => ({
-      ...entry,
-      reason: sanitizeVersionReason(entry.reason),
-    })),
-    hasMore,
-    nextCursor: hasMore ? page[page.length - 1]?.version ?? null : null,
-  };
-}
-
-/**
- * Rebuilds the item list a version represented. Full snapshots return as-is;
- * a diff row is applied on top of the nearest earlier full snapshot, so a
- * request that changed one item still diffs correctly against everything
- * before it.
- */
-async function resolveSnapshotItems(row) {
-  if (!row?.snapshot?.diff) return row?.snapshot?.items || [];
-
-  const base = await HandoverVersion.findOne({
-    handover: row.handover,
-    version: { $lt: row.version },
-    'snapshot.diff': { $ne: true },
-  })
-    .sort({ version: -1 })
-    .lean();
-  let items = base?.snapshot?.items || [];
-
-  const chain = await HandoverVersion.find({
-    handover: row.handover,
-    version: { $gte: base ? base.version + 1 : 1, $lte: row.version },
-  })
-    .sort({ version: 1 })
-    .lean();
-
-  for (const entry of chain) {
-    if (!entry.snapshot?.diff) {
-      items = entry.snapshot?.items || [];
-      continue;
-    }
-    const byClaim = new Map(items.map((item) => [String(item.claimId), item]));
-    for (const item of entry.snapshot.items || []) {
-      byClaim.set(String(item.claimId), item);
-    }
-    items = [...byClaim.values()];
-  }
-  return items;
-}
-
-/**
- * Human-readable diff between one stored version and the one before it, so the
- * history shows what changed instead of an opaque version number. Snapshots
- * are filtered against the viewer's current source visibility: an item whose
- * citation the viewer cannot open never contributes text, only a placeholder.
- */
-export async function versionDiff(handoverId, version, { viewer, project } = {}) {
-  const target = await HandoverVersion.findOne({ handover: handoverId, version }).lean();
-  if (!target) throw notFound('That handover version does not exist');
-
-  const previous =
-    version > 1
-      ? await HandoverVersion.findOne({ handover: handoverId, version: version - 1 }).lean()
-      : null;
-
-  let targetItems = await resolveSnapshotItems(target);
-  let previousItemList = previous ? await resolveSnapshotItems(previous) : [];
-  let hiddenTarget = [];
-  let hiddenPrevious = [];
-
-  if (viewer && project) {
-    const sourceById = await loadSourceMap(project._id);
-    const targetView = visibleSnapshotItems(targetItems, {
-      sourceById,
-      project,
-      userId: viewer._id,
-    });
-    targetItems = targetView.visible;
-    hiddenTarget = targetView.hidden;
-    const previousView = visibleSnapshotItems(previousItemList, {
-      sourceById,
-      project,
-      userId: viewer._id,
-    });
-    previousItemList = previousView.visible;
-    hiddenPrevious = previousView.hidden;
-  }
-
-  const previousItems = new Map(
-    previousItemList.map((item) => [String(item.claimId), item]),
-  );
-  const changes = [];
-  const text = (value) => redactText(String(value ?? '')).text;
-  const short = (value) => text(value).slice(0, 140);
-
-  for (const item of targetItems) {
-    const key = String(item.claimId);
-    const before = previousItems.get(key);
-    previousItems.delete(key);
-    if (!before) {
-      changes.push({
-        claimId: item.claimId,
-        type: item.type,
-        statement: short(item.statement),
-        change: 'added',
-      });
-      continue;
-    }
-
-    const fields = [];
-    if (before.decision !== item.decision) {
-      fields.push({ field: 'decision', from: before.decision, to: item.decision });
-    }
-    if ((before.editedStatement || null) !== (item.editedStatement || null)) {
-      fields.push({
-        field: 'statement',
-        from: short(before.editedStatement || before.statement || ''),
-        to: short(item.editedStatement || item.statement || ''),
-      });
-    }
-    if (before.status !== item.status) {
-      fields.push({ field: 'status', from: before.status, to: item.status });
-    }
-    if ((before.ownerName || null) !== (item.ownerName || null)) {
-      fields.push({ field: 'owner', from: before.ownerName || null, to: item.ownerName || null });
-    }
-    if (fields.length > 0) {
-      changes.push({
-        claimId: item.claimId,
-        type: item.type,
-        statement: short(item.statement),
-        change: 'updated',
-        fields,
-      });
-    }
-  }
-
-  for (const item of previousItems.values()) {
-    changes.push({
-      claimId: item.claimId,
-      type: item.type,
-      statement: short(item.statement),
-      change: 'removed',
-    });
-  }
-
-  const hiddenTargetIds = new Set(hiddenTarget.map((item) => String(item.claimId)));
-  const hiddenPreviousIds = new Set(hiddenPrevious.map((item) => String(item.claimId)));
-  for (const item of hiddenTarget) {
-    if (hiddenPreviousIds.has(String(item.claimId))) continue;
-    changes.push({
-      claimId: item.claimId,
-      type: item.type,
-      statement: RESTRICTED_STATEMENT,
-      change: 'restricted',
-    });
-  }
-  for (const item of hiddenPrevious) {
-    if (hiddenTargetIds.has(String(item.claimId))) continue;
-    changes.push({
-      claimId: item.claimId,
-      type: item.type,
-      statement: RESTRICTED_STATEMENT,
-      change: 'restricted',
-    });
-  }
-
-  return {
-    handover: target.handover,
-    version: target.version,
-    reason: sanitizeVersionReason(target.reason),
-    actorName: target.actorName,
-    createdAt: target.createdAt,
-    previousVersion: previous ? previous.version : null,
-    counts: {
-      added: changes.filter((entry) => entry.change === 'added').length,
-      updated: changes.filter((entry) => entry.change === 'updated').length,
-      removed: changes.filter((entry) => entry.change === 'removed').length,
-      restricted: changes.filter((entry) => entry.change === 'restricted').length,
-      total: changes.length,
-    },
-    changes,
-  };
-}
+export { listVersions, sanitizeVersionReason, versionDiff } from './versions.js';
 
 export function summarizeHandover(handover, { viewer = 'reviewer' } = {}) {
   const items = handover.items || [];

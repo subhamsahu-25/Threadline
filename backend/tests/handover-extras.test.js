@@ -181,9 +181,9 @@ describe('handover downloads, feedback, delivery and reminders', () => {
   it('counts share-link opens for the sender and resets them on rotation', async () => {
     const { handover, shareToken } = await createShared();
 
-    await request(app).get(`/api/handovers/shared/${shareToken}`).expect(200);
+    await request(app).post(`/api/handovers/shared/${shareToken}/opened`).expect(200);
     await request(app)
-      .get(`/api/handovers/shared/${shareToken}`)
+      .post(`/api/handovers/shared/${shareToken}/opened`)
       .set(auth(incomingToken))
       .expect(200);
 

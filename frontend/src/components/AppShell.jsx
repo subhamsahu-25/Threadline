@@ -28,8 +28,8 @@ import { useWorkspace } from '../context/WorkspaceContext.jsx';
 import { api, errorMessage } from '../lib/api.js';
 import { daysUntil, formatDateTime } from '../lib/format.js';
 import { DEMO_PERSONAS, ROLE_LABELS } from '../lib/constants.js';
-import NotificationBell from './NotificationBell.jsx';
-import { Avatar, Badge, Button, Modal } from './ui.jsx';
+import NotificationBell, { NotificationsProvider } from './NotificationBell.jsx';
+import { Avatar, Badge, Button, Modal, useDialogFocus } from './ui.jsx';
 
 export function BrandMark({ className = 'h-9 w-9' }) {
   return (
@@ -306,6 +306,18 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
 
 function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) {
   const navigate = useNavigate();
+  const sheetRef = useRef(null);
+  useDialogFocus(open, sheetRef);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   const go = (path) => {
     onClose();
@@ -314,7 +326,14 @@ function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) 
   return (
     <div className="fixed inset-0 z-[65] lg:hidden">
       <div className="absolute inset-0 bg-[#081422]/50" onClick={onClose} aria-hidden="true" />
-      <div className="absolute inset-x-0 bottom-0 animate-fade-up rounded-t-2xl border-t border-line bg-white p-4 pb-8 shadow-lift">
+      <div
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace menu"
+        tabIndex={-1}
+        className="absolute inset-x-0 bottom-0 animate-fade-up rounded-t-2xl border-t border-line bg-white p-4 pb-8 shadow-lift outline-none"
+      >
         <div className="mb-3 flex items-center justify-between">
           <div>
             <p className="font-display text-[15px] font-semibold">{project ? project.key : 'Threadline'}</p>
@@ -672,9 +691,10 @@ export default function AppShell() {
     : null;
 
   return (
-    <div className="min-h-screen">
-      <a
-        href="#main"
+    <NotificationsProvider>
+      <div className="min-h-screen">
+        <a
+          href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:shadow-lift"
       >
         Skip to content
@@ -949,6 +969,7 @@ export default function AppShell() {
           <li>· You stay signed in; the page reloads once the sources are queued.</li>
         </ul>
       </Modal>
-    </div>
+      </div>
+    </NotificationsProvider>
   );
 }

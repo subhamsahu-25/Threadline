@@ -74,8 +74,20 @@ export function assertSourceVisible(source, project, userId) {
   }
 }
 
-export function visibleSourcesFor(sources, project, userId) {
-  return (sources || []).filter((source) => sourceVisibleTo(source, project, userId));
+/**
+ * One visibility rule for citations, shared by policy, composition, review,
+ * freshness, acknowledgement and feedback. Empty evidence is never readable:
+ * otherwise the vacuous `every()` result would show an unresolved claim in one
+ * screen and hide it in another.
+ */
+export function citationsVisibleTo(citations, sourceById, project, userId) {
+  if (!Array.isArray(citations) || citations.length === 0) return false;
+  return citations.every((citation) => {
+    const source = sourceById.get(
+      String(citation.sourceId ?? citation.source?._id ?? citation.source),
+    );
+    return sourceVisibleTo(source, project, userId);
+  });
 }
 
 /**
@@ -85,8 +97,10 @@ export function visibleSourcesFor(sources, project, userId) {
  */
 export function claimVisibleTo({ evidence, sourceById, project, userId }) {
   if (!evidence || evidence.length === 0) return false;
-  return evidence.every((item) => {
-    const source = sourceById.get(String(item.source?._id ?? item.source));
-    return sourceVisibleTo(source, project, userId);
-  });
+  return citationsVisibleTo(
+    evidence.map((item) => ({ sourceId: item.source?._id ?? item.source })),
+    sourceById,
+    project,
+    userId,
+  );
 }

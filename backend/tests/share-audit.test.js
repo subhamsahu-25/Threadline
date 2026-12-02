@@ -60,7 +60,13 @@ describe('public share-link audit trail', () => {
     const second = await request(app).get(`/api/handovers/shared/${token}`).expect(200);
     expect(second.body.publicPreview).toBe(true);
 
-    const stored = await Handover.findById(handover.id).lean();
+    // Reads alone never touch the counter; the page records the open explicitly.
+    let stored = await Handover.findById(handover.id).lean();
+    expect(stored.shareOpenCount).toBe(0);
+
+    await request(app).post(`/api/handovers/shared/${token}/opened`).expect(200);
+    await request(app).post(`/api/handovers/shared/${token}/opened`).expect(200);
+    stored = await Handover.findById(handover.id).lean();
     expect(stored.shareOpenCount).toBe(2);
 
     const views = await AuditEvent.find({

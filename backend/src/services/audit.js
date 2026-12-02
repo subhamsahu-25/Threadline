@@ -1,7 +1,15 @@
 import { AppError } from '../lib/errors.js';
-import { AuditEvent, Claim, Document, Evidence, Source } from '../models/index.js';
+import {
+  AuditEvent,
+  Claim,
+  Clarification,
+  Document,
+  Evidence,
+  Handover,
+  Source,
+} from '../models/index.js';
 import { logger } from '../lib/logger.js';
-import { claimVisibleTo, sourceVisibleTo } from './access/policy.js';
+import { canManageProject, claimVisibleTo, sourceVisibleTo } from './access/policy.js';
 
 /**
  * Writes one audit row. Routine reads and notices may lose their row to a
@@ -104,14 +112,20 @@ export async function recordViewAudit({
  * opaque when the viewer could not open the item themselves.
  */
 export async function redactAuditEventsForViewer({ events, project, userId }) {
-  const idsByType = { source: new Set(), document: new Set(), claim: new Set() };
+  const idsByType = {
+    source: new Set(),
+    document: new Set(),
+    claim: new Set(),
+    clarification: new Set(),
+    handover: new Set(),
+  };
   for (const event of events) {
     if (!event.targetId) continue;
     const bucket = idsByType[event.targetType];
     if (bucket) bucket.add(String(event.targetId));
   }
 
-  const [sources, documents, claims] = await Promise.all([
+  const [sources, documents, claims, clarifications, handovers] = await Promise.all([
     Source.find({ project: project._id }).lean(),
     idsByType.document.size > 0
       ? Document.find({ _id: { $in: [...idsByType.document] } }).lean()
@@ -119,11 +133,27 @@ export async function redactAuditEventsForViewer({ events, project, userId }) {
     idsByType.claim.size > 0
       ? Claim.find({ _id: { $in: [...idsByType.claim] } }).lean()
       : [],
+    idsByType.clarification.size > 0
+      ? Clarification.find({
+          _id: { $in: [...idsByType.clarification] },
+          project: project._id,
+        }).lean()
+      : [],
+    idsByType.handover.size > 0
+      ? Handover.find({
+          _id: { $in: [...idsByType.handover] },
+          project: project._id,
+        }).lean()
+      : [],
   ]);
 
   const sourceById = new Map(sources.map((source) => [String(source._id), source]));
   const documentById = new Map(documents.map((document) => [String(document._id), document]));
   const claimById = new Map(claims.map((claim) => [String(claim._id), claim]));
+  const clarificationById = new Map(
+    clarifications.map((clarification) => [String(clarification._id), clarification]),
+  );
+  const handoverById = new Map(handovers.map((handover) => [String(handover._id), handover]));
 
   const evidenceByClaim = new Map();
   if (idsByType.claim.size > 0) {
@@ -156,6 +186,24 @@ export async function redactAuditEventsForViewer({ events, project, userId }) {
         project,
         userId,
       });
+    }
+    if (event.targetType === 'clarification') {
+      const clarification = clarificationById.get(id);
+      if (!clarification) return false;
+      return (
+        String(clarification.askedBy) === String(userId) ||
+        String(clarification.askedOf) === String(userId) ||
+        canManageProject(project, userId)
+      );
+    }
+    if (event.targetType === 'handover') {
+      const handover = handoverById.get(id);
+      if (!handover) return false;
+      return (
+        String(handover.recipient) === String(userId) ||
+        String(handover.createdBy) === String(userId) ||
+        canManageProject(project, userId)
+      );
     }
     return true;
   };

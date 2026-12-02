@@ -1,22 +1,23 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { BADGE_TONES } from '../components/ui.jsx';
 
 const ToastContext = createContext(null);
 
 const TONE_STYLES = {
   success: {
     icon: CheckCircle2,
-    className: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+    className: BADGE_TONES.green,
     iconClass: 'text-emerald-600',
   },
   error: {
     icon: AlertTriangle,
-    className: 'border-red-200 bg-red-50 text-red-950',
+    className: BADGE_TONES.red,
     iconClass: 'text-red-600',
   },
   info: {
     icon: Info,
-    className: 'border-blue-200 bg-blue-50 text-blue-950',
+    className: BADGE_TONES.blue,
     iconClass: 'text-blue-600',
   },
 };

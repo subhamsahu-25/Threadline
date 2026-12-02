@@ -29,6 +29,7 @@ import { useProject } from './ProjectLayout.jsx';
 import { AUDIT_ACTION_LABELS } from '../lib/constants.js';
 import { formatDate, formatDateTime, formatIstIso, formatRelative, pluralize } from '../lib/format.js';
 import {
+  BADGE_TONES,
   Badge,
   Button,
   Card,
@@ -72,15 +73,7 @@ const ACTION_META = {
   'handover.permissions_rechecked': { icon: ShieldCheck, tone: 'amber' },
 };
 
-const TONE_STYLES = {
-  navy: 'border-brand-200 bg-brand-50 text-brand-700',
-  blue: 'border-blue-200 bg-blue-50 text-blue-700',
-  green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  amber: 'border-amber-200 bg-amber-50 text-amber-700',
-  red: 'border-red-200 bg-red-50 text-red-700',
-  teal: 'border-teal-200 bg-teal-50 text-teal-700',
-  slate: 'border-slate-200 bg-slate-50 text-slate-600',
-};
+const TONE_STYLES = BADGE_TONES;
 
 function metaSummary(meta) {
   if (!meta || typeof meta !== 'object') return null;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -135,10 +135,19 @@ export default function SharedHandoverPage() {
   );
   const [handover, setHandover] = useState(null);
   const [acknowledging, setAcknowledging] = useState(false);
+  const countedToken = useRef(null);
 
   useEffect(() => {
     if (data?.handover) setHandover(data.handover);
   }, [data]);
+
+  // Loading the page is a plain GET; the read is recorded through an explicit
+  // POST so prefetchers and re-renders never inflate the sender's open count.
+  useEffect(() => {
+    if (!data?.handover || countedToken.current === token) return;
+    countedToken.current = token;
+    api.post(`/api/handovers/shared/${token}/opened`).catch(() => {});
+  }, [data, token]);
 
   const acknowledge = async () => {
     if (!handover) return;

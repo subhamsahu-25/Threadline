@@ -1,16 +1,4 @@
-import { truncate } from '../../lib/text.js';
 import { findSupersededPairs } from './link.js';
-
-const TYPE_LABELS = {
-  decision: 'decision',
-  task: 'task',
-  risk: 'risk',
-  dependency: 'dependency',
-  question: 'open question',
-  milestone: 'milestone',
-  responsibility: 'responsibility',
-  next_action: 'next action',
-};
 
 function timeOf(claim) {
   if (claim.hasSourceDate === false || !claim.occurredAt) return 0;
@@ -239,8 +227,4 @@ export function summarizeCounts(state) {
   if (state.conflicts.length) parts.push(`${state.conflicts.length} conflicting decision set(s)`);
   if (state.unverified.length) parts.push(`${state.unverified.length} item(s) lacking verified evidence`);
   return parts.length ? parts.join(', ') : 'No project claims extracted yet';
-}
-
-export function describeClaim(claim) {
-  return `${TYPE_LABELS[claim.type] || claim.type}: ${truncate(claim.statement, 120)}`;
 }

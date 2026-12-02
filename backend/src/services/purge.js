@@ -391,7 +391,9 @@ export async function purgeSourceContent({ project, source }) {
   const files = (source.files || []).map((file) => file.storedName).filter(Boolean);
 
   let stats;
-  const transactional = await withOptionalTransaction(async (session) => {
+  let transactional = false;
+  await withOptionalTransaction(async (session) => {
+    transactional = Boolean(session);
     stats = await runPurge({ project, source, session });
   });
 

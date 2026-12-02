@@ -1,4 +1,21 @@
 import { createHash } from 'node:crypto';
+import { env } from '../config/env.js';
+
+/**
+ * The zone people see dates in. Resolved once; an invalid override falls back
+ * to the project's home zone instead of throwing on every render.
+ */
+function resolveDisplayZone() {
+  const zone = env.displayTimeZone;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone });
+    return zone;
+  } catch {
+    return 'Asia/Kolkata';
+  }
+}
+
+export const DISPLAY_TIME_ZONE = resolveDisplayZone();
 
 const MARKDOWN_MARKS = /[*_`~]/;
 const CURLY = new Map([
@@ -153,6 +170,15 @@ export function truncate(value, max) {
   return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 }
 
+/**
+ * The text immediately before a chunk, used to give an extraction prompt the
+ * sentence that introduced a passage. Lives here rather than in the ingest
+ * chunker so the AI layer does not import the ingest package back.
+ */
+export function contextBefore(text, start, size = 240) {
+  return String(text ?? '').slice(Math.max(0, start - size), start);
+}
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -255,20 +281,16 @@ export function toIsoDate(value) {
   return date.toISOString();
 }
 
-/** Calendar date (YYYY-MM-DD) as seen in India, for text shown to people. */
+/** Calendar date (YYYY-MM-DD) as seen in the display timezone. */
 export function calendarDate(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: DISPLAY_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(date);
-}
-
-export function daysBetween(a, b) {
-  return Math.abs(a.getTime() - b.getTime()) / 86_400_000;
 }
 
 export function unique(array) {

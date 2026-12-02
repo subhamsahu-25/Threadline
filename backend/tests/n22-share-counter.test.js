@@ -46,7 +46,9 @@ describe('N22 share-open counter', () => {
     const token = shared.body.sharePath.split('/').pop();
 
     const opens = await Promise.all(
-      Array.from({ length: 6 }, () => request(app).get(`/api/handovers/shared/${token}`)),
+      Array.from({ length: 6 }, () =>
+        request(app).post(`/api/handovers/shared/${token}/opened`),
+      ),
     );
     expect(opens.every((response) => response.status === 200)).toBe(true);
 

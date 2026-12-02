@@ -83,23 +83,6 @@ export async function runDueSyncs({ now = new Date(), limit = 25 } = {}) {
   return enqueued;
 }
 
-/** Pushes the next check out after a provider rate limit or outage. */
-export async function deferSync(sourceId, { retryAt, error } = {}) {
-  const nextAttemptAt =
-    retryAt instanceof Date && retryAt.getTime() > Date.now()
-      ? retryAt
-      : new Date(Date.now() + DEFAULT_INTERVAL_MINUTES * 60_000);
-  await Source.updateOne(
-    { _id: sourceId },
-    {
-      $set: {
-        'sync.nextAttemptAt': nextAttemptAt,
-        ...(error ? { 'sync.lastError': String(error).slice(0, 300) } : {}),
-      },
-    },
-  ).catch(() => {});
-}
-
 export function startSyncScheduler({ intervalMs = 60_000 } = {}) {
   const timer = setInterval(() => {
     runDueSyncs().catch((error) => {

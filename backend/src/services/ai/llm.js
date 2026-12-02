@@ -3,14 +3,6 @@ import { logger } from '../../lib/logger.js';
 
 const FALLBACK_STATUSES = new Set([404, 429, 503]);
 
-export function llmStatus() {
-  return {
-    enabled: Boolean(env.geminiApiKey),
-    model: env.geminiModel,
-    fallbackModel: env.geminiFallbackModel || null,
-  };
-}
-
 async function requestModel(model, body) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model,

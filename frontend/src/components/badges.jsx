@@ -14,7 +14,6 @@ import {
   CLAIM_TYPES,
   DECISION_LABELS,
   HANDOVER_STATUS,
-  PRIORITY,
   ROLE_LABELS,
   SENSITIVITY,
   SEVERITY,
@@ -101,9 +100,4 @@ export function SeverityBadge({ severity }) {
       {meta.label}
     </Badge>
   );
-}
-
-export function PriorityBadge({ priority }) {
-  const meta = PRIORITY[priority] || PRIORITY.low;
-  return <Badge tone={meta.tone}>{meta.label}</Badge>;
 }

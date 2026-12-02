@@ -96,7 +96,3 @@ export function chunkTextWithMeta(
 export function chunkText(text, options) {
   return chunkTextWithMeta(text, options).chunks;
 }
-
-export function contextBefore(text, start, size = 240) {
-  return String(text ?? '').slice(Math.max(0, start - size), start);
-}

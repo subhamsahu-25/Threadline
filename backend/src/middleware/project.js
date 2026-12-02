@@ -1,5 +1,5 @@
 import { AppError, asyncHandler, forbidden, notFound } from '../lib/errors.js';
-import { canContribute, roleOf } from '../services/access/policy.js';
+import { canContribute, canManageProject, roleOf } from '../services/access/policy.js';
 import { Project } from '../models/index.js';
 
 export async function getProjectForUser(projectId, user) {
@@ -23,8 +23,9 @@ export const loadProject = asyncHandler(async (req, _res, next) => {
 
 export const requireProjectLead = asyncHandler(async (req, _res, next) => {
   if (!req.project) throw new AppError(500, 'missing_project', 'loadProject must run first');
-  const role = roleOf(req.project, req.user._id);
-  if (role !== 'lead') throw forbidden('Only a project lead can do this');
+  if (!canManageProject(req.project, req.user)) {
+    throw forbidden('Only a project lead can do this');
+  }
   next();
 });
 

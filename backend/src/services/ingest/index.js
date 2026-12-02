@@ -126,7 +126,9 @@ async function collectDocuments(source, signal) {
     return documents;
   }
   if (source.kind === 'drive') {
-    const documents = await collectDriveDocuments(source.externalRef);
+    const documents = await collectDriveDocuments(source.externalRef, {
+      previous: await loadConnectorDocuments(source, ['drive_file']),
+    });
     throwIfAborted(signal);
     return documents;
   }
@@ -221,7 +223,31 @@ async function persistDocuments({ source, documents }) {
   const seen = new Set();
   const created = [];
 
+  // Per-document truncation already exists; this bounds the whole run so a
+  // folder of thousands of small files cannot exhaust extraction time or
+  // storage in one sync.
+  let budget = env.maxIngestChars;
+  const kept = [];
+  let capDropped = 0;
   for (const input of documents) {
+    const length = String(input.rawText || '').length;
+    if (length > budget) {
+      capDropped += 1;
+      continue;
+    }
+    budget -= length;
+    kept.push(input);
+  }
+  if (capDropped > 0 && kept.length > 0) {
+    kept[0].parseWarnings = [
+      ...(kept[0].parseWarnings || []),
+      `${capDropped} document(s) were not ingested: the ${env.maxIngestChars.toLocaleString(
+        'en-US',
+      )}-character corpus limit for one run was reached.`,
+    ];
+  }
+
+  for (const input of kept) {
     const normalized = normalizeWhitespace(input.rawText);
     if (normalized.length < 20) {
       logger.warn({ source: String(source._id), title: input.title }, 'Skipped empty document');

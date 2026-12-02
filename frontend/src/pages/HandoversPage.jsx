@@ -37,7 +37,7 @@ import {
   Select,
 } from '../components/ui.jsx';
 
-function HandoverCard({ handover, projectId, currentUserId, onOpen }) {
+function HandoverCard({ handover, currentUserId, onOpen }) {
   const received = String(handover.recipient) === String(currentUserId);
   const status = HANDOVER_STATUS[handover.status] || { label: handover.status };
   const actionable =
@@ -336,7 +336,6 @@ export default function HandoversPage() {
             <HandoverCard
               key={handover.id}
               handover={handover}
-              projectId={projectId}
               currentUserId={user.id}
               onOpen={() => navigate(`/projects/${projectId}/handovers/${handover.id}`)}
             />

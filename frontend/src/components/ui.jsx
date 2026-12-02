@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, ChevronRight, Inbox, Loader2, Search, X } from 'lucide-react';
+import { AlertCircle, Inbox, Loader2, Search, X } from 'lucide-react';
 import { initials } from '../lib/format.js';
 
 const BUTTON_VARIANTS = {
@@ -108,7 +108,7 @@ export function PageHeader({ eyebrow, title, description, actions, children }) {
   );
 }
 
-const BADGE_TONES = {
+export const BADGE_TONES = {
   slate: 'border-slate-200 bg-slate-50 text-slate-600',
   navy: 'border-brand-200 bg-brand-50 text-brand-800',
   blue: 'border-blue-200 bg-blue-50 text-blue-700',
@@ -248,8 +248,56 @@ export function EmptyState({ icon: Icon = Inbox, title, description, action, cla
   );
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Keeps keyboard focus inside an open dialog and puts it back where the user
+ * left it on close. Without this, Tab walks into the page behind the overlay
+ * and closing the dialog loses the reader's place entirely.
+ */
+export function useDialogFocus(open, containerRef) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const previous = document.activeElement;
+    const container = containerRef.current;
+    const focusables = () =>
+      Array.from(container?.querySelectorAll(FOCUSABLE_SELECTOR) || []).filter(
+        (element) => element.offsetParent !== null,
+      );
+
+    const first = focusables()[0];
+    (first || container)?.focus?.();
+
+    const onKey = (event) => {
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === firstItem) {
+        event.preventDefault();
+        lastItem.focus();
+      } else if (!event.shiftKey && document.activeElement === lastItem) {
+        event.preventDefault();
+        firstItem.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open, containerRef]);
+}
+
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }) {
   const titleId = useId();
+  const containerRef = useRef(null);
+  useDialogFocus(open, containerRef);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
@@ -276,10 +324,12 @@ export function Modal({ open, onClose, title, description, children, footer, siz
         aria-hidden="true"
       />
       <div
+        ref={containerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative z-10 flex max-h-[92vh] w-full animate-fade-up flex-col rounded-t-2xl border border-line bg-surface shadow-lift sm:rounded-2xl ${sizes[size]}`}
+        tabIndex={-1}
+        className={`relative z-10 flex max-h-[92vh] w-full animate-fade-up flex-col rounded-t-2xl border border-line bg-surface shadow-lift outline-none sm:rounded-2xl ${sizes[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
@@ -304,6 +354,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
 
 export function Drawer({ open, onClose, title, subtitle, children, footer, width = 'max-w-xl' }) {
   const titleId = useId();
+  const containerRef = useRef(null);
+  useDialogFocus(open, containerRef);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
@@ -327,10 +379,12 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
         aria-hidden="true"
       />
       <aside
+        ref={containerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-surface shadow-drawer sm:w-[92vw] ${width} animate-slide-in`}
+        tabIndex={-1}
+        className={`absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-surface shadow-drawer outline-none sm:w-[92vw] ${width} animate-slide-in`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -524,14 +578,5 @@ export function SegmentedControl({ options, value, onChange, label = 'Filter' })
         );
       })}
     </div>
-  );
-}
-
-export function LinkArrow({ children, ...props }) {
-  return (
-    <span className="inline-flex items-center gap-1 font-semibold text-brand-700" {...props}>
-      {children}
-      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-    </span>
   );
 }

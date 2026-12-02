@@ -184,14 +184,6 @@ export function formatBytes(bytes) {
   return `${value >= 10 || exponent === 0 ? Math.round(value) : value.toFixed(1)} ${units[exponent]}`;
 }
 
-export function percent(value) {
-  return `${Math.round((value || 0) * 100)}%`;
-}
-
-export function safeName(value = '') {
-  return value.replace(/[^\w.-]+/g, '-');
-}
-
 /**
  * Evidence links come from connector documents, so they are untrusted. Only
  * http(s) URLs may reach an href: a javascript: or data: value would run in

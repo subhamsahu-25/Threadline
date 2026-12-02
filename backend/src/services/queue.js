@@ -53,25 +53,36 @@ function durableWritesEnabled() {
  * short job run, update and delete before the row existed; the insert then
  * landed afterwards as a queued ghost that the next restart would rerun.
  */
-function persistJob(job) {
-  if (!durableWritesEnabled()) return Promise.resolve();
-  return Job.updateOne(
-    { _id: job.id },
-    {
-      $setOnInsert: {
-        name: job.name,
-        key: job.key,
-        payload: job.payload,
-        status: 'queued',
-        attempts: 0,
-        maxAttempts: state.maxAttempts,
-        availableAt: new Date(job.enqueuedAt),
+async function persistJob(job) {
+  if (!durableWritesEnabled()) return true;
+  try {
+    await Job.updateOne(
+      { _id: job.id },
+      {
+        $setOnInsert: {
+          name: job.name,
+          key: job.key,
+          payload: job.payload,
+          status: 'queued',
+          attempts: 0,
+          maxAttempts: state.maxAttempts,
+          availableAt: new Date(job.enqueuedAt),
+        },
       },
-    },
-    { upsert: true },
-  ).catch((error) => {
+      { upsert: true },
+    );
+    return true;
+  } catch (error) {
+    // The unique live-key index refused the insert: another worker already
+    // owns this job. Report that so the local copy is dropped instead of
+    // spending provider quota on duplicate work.
+    if (error.code === 11000) {
+      logger.info({ job: job.name, key: job.key }, 'Duplicate job already queued elsewhere');
+      return false;
+    }
     logger.warn({ job: job.name, error: error.message }, 'Could not persist a queued job');
-  });
+    return true;
+  }
 }
 
 // Status writes are awaited by the worker: whenIdle() must mean the durable
@@ -182,7 +193,13 @@ async function runJob(job) {
   state.active += 1;
   job.attempts += 1;
   // Status and completion writes follow the insert, never race it.
-  if (job.persisted) await job.persisted;
+  const claimed = job.persisted ? await job.persisted : true;
+  if (claimed === false) {
+    state.active -= 1;
+    releaseKey(job);
+    notifyIdle();
+    return;
+  }
   await persistStatus(job, { status: 'running', attempts: job.attempts, leaseUntil: new Date(Date.now() + LEASE_MS) });
   const leaseTimer = startLeaseRenewal(job);
   // A timed-out handler keeps running in the background. The abort signal is
