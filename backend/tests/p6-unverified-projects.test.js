@@ -12,7 +12,7 @@ async function newAccount(email) {
   expect(registered.status).toBe(201);
   const signedIn = await request(app).post('/api/auth/login').send({ email, password: PASSWORD });
   expect(signedIn.status).toBe(200);
-  return { token: signedIn.body.token, user: await User.findOne({ email }) };
+  return { token: signedIn.body.accessToken, user: await User.findOne({ email }) };
 }
 
 function createProject(token, key) {

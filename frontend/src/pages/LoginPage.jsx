@@ -1,37 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  Check,
-  Database,
-  FileCheck2,
-  Loader2,
-  LockKeyhole,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, FileCheck2, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '../components/AppShell.jsx';
 import { ColdStartNotice } from '../components/ColdStartNotice.jsx';
-import { Avatar, Badge } from '../components/ui.jsx';
+import { Field, Input } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { api, errorMessage } from '../lib/api.js';
-import { DEMO_PERSONAS } from '../lib/constants.js';
 import { wakeNoticeEnabled } from '../lib/wake.js';
-
-const PERSONA_RING = {
-  navy: 'border-brand-200 bg-brand-50/60',
-  amber: 'border-amber-200 bg-amber-50/60',
-  green: 'border-emerald-200 bg-emerald-50/60',
-  slate: 'border-slate-200 bg-slate-50/60',
-};
-
-const PERSONA_TONE = {
-  navy: 'navy',
-  amber: 'amber',
-  green: 'green',
-  slate: 'slate',
-};
 
 const COLD_START_KEY = 'threadline.cold-start-notice';
 
@@ -44,59 +20,56 @@ function shouldShowColdStart() {
   }
 }
 
-function BrandPanel({ demoEnabled }) {
+function safeDestination(from) {
+  if (
+    typeof from === 'string' &&
+    from.startsWith('/') &&
+    !from.startsWith('//') &&
+    from !== '/login' &&
+    from !== '/register'
+  ) {
+    return from;
+  }
+  return '/app';
+}
+
+function BrandPanel() {
   return (
-    <aside className="relative hidden overflow-hidden bg-brand-950 lg:flex lg:w-[54%] lg:flex-col lg:justify-between lg:p-12">
+    <aside className="relative hidden overflow-hidden bg-[#0b1f3a] lg:flex lg:w-[54%] lg:flex-col lg:justify-between lg:p-12">
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.14]"
+        className="pointer-events-none absolute inset-0 opacity-[0.12]"
         style={{
           backgroundImage:
-            'linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.16) 1px, transparent 1px)',
+            'linear-gradient(rgba(255,255,255,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.14) 1px, transparent 1px)',
           backgroundSize: '56px 56px',
           maskImage: 'radial-gradient(ellipse at 30% 20%, black, transparent 75%)',
         }}
         aria-hidden="true"
       />
-      <svg
-        viewBox="0 0 600 600"
-        className="pointer-events-none absolute -right-32 top-1/4 h-[520px] w-[520px] text-brand-400/20"
-        fill="none"
+      <p
+        className="pointer-events-none absolute -right-10 top-10 select-none font-display text-[88px] font-bold leading-none tracking-[-0.04em] text-[#c81e1e]/20"
         aria-hidden="true"
       >
-        <path
-          d="M80 320C180 120 340 120 420 240s120 260 20 300"
-          stroke="currentColor"
-          strokeWidth="1.2"
-        />
-        <path
-          d="M40 380C180 220 300 240 380 300s130 180 140 240"
-          stroke="currentColor"
-          strokeWidth="1"
-          strokeDasharray="4 8"
-        />
-        <circle cx="80" cy="320" r="5" fill="currentColor" />
-        <circle cx="420" cy="240" r="5" fill="currentColor" />
-        <circle cx="380" cy="300" r="4" fill="currentColor" />
-      </svg>
+        THREADLINE
+      </p>
 
       <div className="relative">
-        <div className="flex items-center gap-3 text-white">
+        <Link to="/" className="inline-flex items-center gap-3 text-white" aria-label="Threadline home">
           <BrandMark className="h-10 w-10 bg-white/10 ring-1 ring-white/20" />
           <div>
             <p className="font-display text-[18px] font-semibold leading-5">Threadline</p>
-            <p className="text-[10.5px] font-medium uppercase tracking-[0.18em] text-brand-200">
-              Institutional knowledge handover
+            <p className="text-[10.5px] font-medium uppercase tracking-[0.18em] text-white/55">
+              Evidence-linked handover
             </p>
           </div>
-        </div>
+        </Link>
 
-        <p className="mt-16 max-w-xl font-display text-[40px] font-semibold leading-[1.14] tracking-[-0.025em] text-white">
-          Knowledge that outlives the handover.
+        <p className="mt-16 max-w-xl font-display text-[44px] font-semibold leading-[1.06] tracking-[-0.03em] text-white">
+          Pick up the thread.
         </p>
-        <p className="mt-4 max-w-lg text-[14.5px] leading-7 text-brand-100/80">
-          Threadline turns scattered project activity into a permission-aware, evidence-linked
-          handover. Every decision, risk and open question stays attached to the source it came
-          from.
+        <p className="mt-4 max-w-lg text-[14.5px] leading-7 text-white/70">
+          Sign in to review sources, approve items and hand over a record where every claim still
+          points back to the exact quote it came from.
         </p>
 
         <ul className="mt-9 space-y-4">
@@ -104,7 +77,7 @@ function BrandPanel({ demoEnabled }) {
             {
               icon: FileCheck2,
               title: 'Traceable to the exact quote',
-              body: 'Each extracted item links to a verbatim passage, its document and its source.',
+              body: 'Each item links to a verbatim passage, its document and its source.',
             },
             {
               icon: LockKeyhole,
@@ -118,37 +91,36 @@ function BrandPanel({ demoEnabled }) {
             },
           ].map((item) => (
             <li key={item.title} className="flex gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-brand-100 ring-1 ring-white/10">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white/80 ring-1 ring-white/10">
                 <item.icon className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
                 <p className="text-[13px] font-semibold text-white">{item.title}</p>
-                <p className="mt-0.5 max-w-md text-[12px] leading-5 text-brand-100/65">{item.body}</p>
+                <p className="mt-0.5 max-w-md text-[12px] leading-5 text-white/55">{item.body}</p>
               </div>
             </li>
           ))}
         </ul>
       </div>
 
-      <p className="relative mt-10 text-[10.5px] text-brand-200/45">
-        {demoEnabled
-          ? 'Demo workspace uses synthetic data only. No enterprise systems are connected.'
-          : 'Access is scoped to the workspace you belong to. Nothing is shared outside it.'}
-      </p>
+      <div className="relative mt-10 flex items-center justify-between border-t border-white/15 pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/45">
+        <span>Access is scoped to your workspace</span>
+        <span>Every claim. One source.</span>
+      </div>
     </aside>
   );
 }
 
 export default function LoginPage() {
-  const { user, loginDemo } = useAuth();
+  const { user, login } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const [pending, setPending] = useState(null);
-  const [resetting, setResetting] = useState(false);
+  const [email, setEmail] = useState(location.state?.email || '');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [health, setHealth] = useState(null);
-  const [demoStatus, setDemoStatus] = useState(null);
   const [coldStartOpen, setColdStartOpen] = useState(shouldShowColdStart);
 
   const dismissColdStart = useCallback(() => {
@@ -160,7 +132,7 @@ export default function LoginPage() {
     }
   }, []);
 
-  const destination = location.state?.from && location.state.from !== '/login' ? location.state.from : '/';
+  const destination = safeDestination(location.state?.from);
 
   useEffect(() => {
     let active = true;
@@ -184,199 +156,126 @@ export default function LoginPage() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    api
-      .get('/api/demo/status')
-      .then((data) => {
-        if (active) setDemoStatus(data);
-      })
-      .catch(() => {
-        if (active) setDemoStatus({ available: false, ready: false, seedEnabled: false });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   if (user) return <Navigate to={destination} replace />;
 
-  // The persona picker is a demo affordance. It appears when seeding is
-  // enabled or when the demo workspace already exists, so the hosted demo
-  // stays usable after seeding is switched off on the server.
-  const demoEnabled = demoStatus?.available === true;
-
-  const enterAs = async (persona) => {
-    if (pending) return;
-    setPending(persona.email);
+  const submit = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     setError('');
     try {
-      let signedIn;
-      try {
-        signedIn = await loginDemo(persona.email);
-      } catch (err) {
-        if (err?.status !== 404) throw err;
-        // Seed only a missing workspace; the seed endpoint is create-only, so
-        // an existing one is never rebuilt by this path.
-        await api.post('/api/demo/seed');
-        signedIn = await loginDemo(persona.email);
-        toast.success('Atlas demo workspace created — six synthetic sources ingested.');
-      }
+      const signedIn = await login(email.trim(), password);
       toast.success(`Signed in as ${signedIn.name}`);
       navigate(destination, { replace: true });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setPending(null);
+      setSubmitting(false);
     }
   };
-
-  const prepareDemo = async () => {
-    if (resetting) return;
-    setResetting(true);
-    setError('');
-    try {
-      const result = await api.post('/api/demo/seed');
-      toast.success(
-        result?.alreadySeeded
-          ? 'Atlas demo workspace is already in place.'
-          : 'Atlas demo workspace created — six synthetic sources ingested.',
-      );
-      setDemoStatus({ seedEnabled: true, ready: true, available: true });
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setResetting(false);
-    }
-  };
-
-  const busy = Boolean(pending) || resetting;
 
   return (
-    <div className="flex min-h-screen bg-canvas">
-      <BrandPanel demoEnabled={demoEnabled} />
+    <div className="flex min-h-screen bg-[#eff1ea]">
+      <BrandPanel />
 
       <main className="flex min-h-screen w-full flex-col lg:w-[46%]">
-        <div className="flex items-center justify-between border-b border-line bg-brand-950 px-5 py-4 text-white lg:hidden">
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between border-b border-[#0b1f3a]/10 bg-[#0b1f3a] px-5 py-4 text-white lg:hidden">
+          <Link to="/" className="flex items-center gap-2.5">
             <BrandMark className="h-8 w-8 bg-white/10 ring-1 ring-white/15" />
             <div>
               <p className="font-display text-[15px] font-semibold leading-4">Threadline</p>
-              <p className="text-[9px] uppercase tracking-[0.16em] text-brand-200">
-                Knowledge handover
+              <p className="text-[9px] uppercase tracking-[0.16em] text-white/55">
+                Evidence-linked handover
               </p>
             </div>
-          </div>
-          <Badge tone="green" dot className="border-white/20 bg-white/10 text-emerald-200">
-            {demoEnabled ? 'Synthetic demo' : 'Sign in'}
-          </Badge>
+          </Link>
+          <Link
+            to="/register"
+            className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 hover:text-white"
+          >
+            Create account
+          </Link>
         </div>
 
         <div className="flex flex-1 items-start justify-center px-4 py-8 sm:px-8 lg:items-center lg:py-10">
-          <div className="w-full max-w-[520px]">
-            <div className="mb-5">
-              <p className="eyebrow mb-1.5">{demoEnabled ? 'Hackathon demo' : 'Account access'}</p>
-              <h1 className="text-[27px] font-semibold leading-tight tracking-[-0.02em]">
-                Choose a profile to enter
+          <div className="w-full max-w-[440px]">
+            <div className="mb-6">
+              <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#c81e1e]">
+                Account access
+              </p>
+              <h1 className="mt-2 font-display text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#0b1f3a]">
+                Sign in
               </h1>
-              <p className="mt-1.5 text-[13px] leading-5 text-ink-muted">
-                Four demo profiles share one Atlas workspace. One click signs you in — the same
-                project looks different depending on who is reading it.
+              <p className="mt-2 text-[13px] leading-6 text-[#3d4a5c]">
+                Use the email and password for your Threadline account.
               </p>
             </div>
 
-            <section aria-labelledby="personas-heading">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 id="personas-heading" className="eyebrow">
-                  Demo profiles
-                </h2>
-                {demoStatus?.seedEnabled === true && demoStatus?.ready === false && (
-                  <button
-                    type="button"
-                    onClick={prepareDemo}
-                    disabled={busy}
-                    className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-brand-700 transition hover:text-brand-900 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${resetting ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    {resetting ? 'Preparing Atlas…' : 'Create demo workspace'}
-                  </button>
-                )}
+            <form
+              onSubmit={submit}
+              className="border border-[#0b1f3a]/12 bg-white p-5 shadow-[0_18px_50px_-32px_rgba(11,31,58,0.55)] sm:p-6"
+            >
+              <div className="space-y-4">
+                <Field label="Email address" htmlFor="login-email" required>
+                  <Input
+                    id="login-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@company.com"
+                  />
+                </Field>
+                <Field label="Password" htmlFor="login-password" required>
+                  <Input
+                    id="login-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Your password"
+                  />
+                </Field>
               </div>
 
-              <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900">
-                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
-                <p>
-                  <span className="font-semibold">Demo mode.</span> Synthetic data only. All four
-                  profiles share one seeded workspace; rebuilding it requires the lead profile.
+              {error && (
+                <p
+                  role="alert"
+                  className="mt-4 border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-700"
+                >
+                  {error}
                 </p>
-              </div>
+              )}
 
-              <div className="grid gap-2 sm:grid-cols-2">
-                {DEMO_PERSONAS.map((persona) => {
-                  const loading = pending === persona.email;
-                  return (
-                    <button
-                      key={persona.email}
-                      type="button"
-                      onClick={() => enterAs(persona)}
-                      disabled={busy}
-                      aria-label={`Enter the Atlas workspace as ${persona.name}, ${persona.tag.toLowerCase()}`}
-                      className={`group flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition ${PERSONA_RING[persona.accent]} hover:border-brand-300 hover:bg-white hover:shadow-card disabled:cursor-wait disabled:opacity-60`}
-                    >
-                      <span className="flex w-full items-center gap-2.5">
-                        <Avatar name={persona.name} size="md" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] font-semibold text-ink">
-                            {persona.name}
-                          </span>
-                          <span className="block truncate font-mono text-[10px] text-ink-muted">
-                            {persona.email}
-                          </span>
-                        </span>
-                        {loading ? (
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-700" aria-hidden="true" />
-                        ) : (
-                          <ArrowRight
-                            className="h-4 w-4 shrink-0 text-brand-600 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </span>
-
-                      <Badge tone={PERSONA_TONE[persona.accent]}>{persona.tag}</Badge>
-
-                      <span className="text-[11.5px] leading-4 text-ink-muted">
-                        {persona.description}
-                      </span>
-
-                      <span className="mt-auto flex flex-wrap gap-1 pt-1">
-                        {persona.abilities.map((ability) => (
-                          <span
-                            key={ability}
-                            className="inline-flex items-center gap-1 rounded border border-line bg-white/80 px-1.5 py-0.5 text-[9.5px] font-medium text-ink-soft"
-                          >
-                            <Check className="h-2.5 w-2.5 text-emerald-600" aria-hidden="true" />
-                            {ability}
-                          </span>
-                        ))}
-                      </span>
-                    </button>
-                  );
-                })}
-                </div>
-              </section>
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-700"
+              <button
+                type="submit"
+                disabled={submitting}
+                className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 bg-[#c81e1e] px-5 text-[13px] font-semibold text-white transition hover:bg-[#a81717] disabled:cursor-wait disabled:opacity-60"
               >
-                {error}
-              </p>
-            )}
+                {submitting ? 'Signing in…' : 'Sign in'}
+                {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            </form>
 
-            <div className="mt-4 flex items-center justify-between gap-3 text-[11.5px]">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-ink-muted">
+            <div className="mt-5 flex flex-col gap-2 border-t border-[#0b1f3a]/12 pt-4 text-[12px] text-[#3d4a5c]">
+              <p>
+                New to Threadline?{' '}
+                <Link to="/register" className="font-semibold text-[#0b1f3a] underline decoration-[#c81e1e] decoration-2 underline-offset-4 hover:text-[#c81e1e]">
+                  Create an account
+                </Link>
+              </p>
+              <p>
+                Need to confirm your email?{' '}
+                <Link to="/verify-email" className="font-semibold text-[#0b1f3a] underline decoration-[#c81e1e] decoration-2 underline-offset-4 hover:text-[#c81e1e]">
+                  Resend the link
+                </Link>
+              </p>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-3 font-mono text-[10px] text-[#556270]">
+              <span className="inline-flex items-center gap-1.5">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     health?.status === 'ok'
@@ -392,21 +291,10 @@ export default function LoginPage() {
                     ? 'API unreachable'
                     : 'Checking API…'}
               </span>
-              <span className="font-mono text-[10px] text-ink-faint">
-                {demoEnabled ? 'Demo accounts · synthetic data' : 'Demo profiles'}
-              </span>
+              <Link to="/" className="uppercase tracking-[0.12em] hover:text-[#0b1f3a]">
+                Back to home
+              </Link>
             </div>
-
-            {demoEnabled && (
-              <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-line bg-white/60 px-3 py-2.5 text-[11px] leading-4 text-ink-muted">
-                <Database className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
-                <p>
-                  The Atlas demo contains six synthetic source documents. Demo sign-in is applied
-                  automatically and only works for these seeded accounts — never for a real
-                  workspace.
-                </p>
-              </div>
-            )}
           </div>
         </div>
       </main>

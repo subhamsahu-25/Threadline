@@ -9,6 +9,7 @@ describe('N22 share-open counter', () => {
   let projectId;
   let recipientId;
   let leadToken;
+  let recipientToken;
 
   beforeEach(async () => {
     await startDb();
@@ -16,6 +17,7 @@ describe('N22 share-open counter', () => {
     projectId = seeded.project.id;
     recipientId = seeded.users.find((user) => user.email === INCOMING).id;
     leadToken = tokenOf(seeded, LEAD);
+    recipientToken = tokenOf(seeded, INCOMING);
   });
 
   afterAll(async () => {
@@ -47,7 +49,9 @@ describe('N22 share-open counter', () => {
 
     const opens = await Promise.all(
       Array.from({ length: 6 }, () =>
-        request(app).post(`/api/handovers/shared/${token}/opened`),
+        request(app)
+          .post(`/api/handovers/shared/${token}/opened`)
+          .set(auth(recipientToken)),
       ),
     );
     expect(opens.every((response) => response.status === 200)).toBe(true);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { defaultAuthority } from '../services/evidence/authority.js';
 
 const { Schema } = mongoose;
 
@@ -59,9 +60,6 @@ const userSchema = new Schema(
     passwordHash: { type: String, required: true, select: false },
     platformRole: { type: String, enum: ['admin', 'user'], default: 'user' },
     tokenVersion: { type: Number, default: 0 },
-    // Demo accounts share a published password by design. They are never
-    // locked, so a stranger guessing their password cannot take the demo
-    // offline for everyone else.
     isDemo: { type: Boolean, default: false },
     // Null until the owner of the address follows a signed verification link.
     // Membership checks fail closed on this field, so access sent to an
@@ -76,7 +74,7 @@ export const User = mongoose.model('User', userSchema);
 
 // Failed sign-ins are charged to the account and the client that made them,
 // not to the account alone. A stranger on one network cannot lock the owner
-// out from another, and a demo persona cannot be taken offline for visitors.
+// out from another.
 const loginThrottleSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -99,6 +97,7 @@ const sessionSchema = new Schema({
   ip: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now },
   lastSeenAt: Date,
+  refreshTokenHash: { type: String, required: true, select: false },
   expiresAt: { type: Date, required: true },
   revokedAt: Date,
 });
@@ -124,8 +123,6 @@ const projectSchema = new Schema(
     key: { type: String, required: true, unique: true, uppercase: true, trim: true },
     name: { type: String, required: true, trim: true },
     description: { type: String, default: '', trim: true },
-    // Set only by the demo seed. Public share links and demo resets key off
-    // this flag, never off the (user-chosen) project key.
     isDemo: { type: Boolean, default: false },
     status: { type: String, enum: ['active', 'paused', 'completed'], default: 'active' },
     owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -169,13 +166,21 @@ const sourceVisibilitySchema = new Schema(
 const sourceSchema = new Schema(
   {
     project: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
-    kind: { type: String, enum: ['upload', 'github', 'drive', 'confirmation'], required: true },
+    kind: { type: String, enum: ['upload', 'github', 'drive', 'confirmation', 'chat'], required: true },
     name: { type: String, required: true, trim: true },
     // Set only by the demo seed. A reset removes flagged sources, so a visitor
     // upload that happens to share a seeded filename is left alone.
     seeded: { type: Boolean, default: false },
     externalRef: { type: String, default: '' },
     visibility: { type: sourceVisibilitySchema, default: () => ({}) },
+    authority: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default() {
+        return defaultAuthority(this.kind);
+      },
+    },
     sensitivity: { type: String, enum: SENSITIVITIES, default: 'internal' },
     status: {
       type: String,
@@ -195,6 +200,8 @@ const sourceSchema = new Schema(
           storedName: String,
           mime: String,
           size: Number,
+          kind: String,
+          meta: { type: Schema.Types.Mixed, default: {} },
         },
       ],
       default: [],
@@ -536,6 +543,13 @@ const handoverSchema = new Schema(
     rejectionNote: String,
     reopenedAt: Date,
     reviewNote: String,
+    override: {
+      reason: String,
+      by: { type: Schema.Types.ObjectId, ref: 'User' },
+      byName: String,
+      at: Date,
+      pendingClaimIds: { type: [Schema.Types.ObjectId], default: [] },
+    },
     sharedAt: Date,
     shareOpenedAt: Date,
     shareLastOpenedAt: Date,

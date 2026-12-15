@@ -104,4 +104,37 @@
   .scroll-safe {
     scrollbar-gutter: stable;
   }
+
+  .landing-barcode {
+    background-image: repeating-linear-gradient(
+      90deg,
+      #0b1f3a 0 2px,
+      transparent 2px 4px,
+      #0b1f3a 4px 8px,
+      transparent 8px 10px,
+      #0b1f3a 10px 11px,
+      transparent 11px 15px,
+      #0b1f3a 15px 18px,
+      transparent 18px 20px
+    );
+  }
+
+  .landing-ticker {
+    animation: landing-marquee 30s linear infinite;
+  }
+
+  @keyframes landing-marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .landing-ticker {
+      animation: none;
+    }
+  }
 }

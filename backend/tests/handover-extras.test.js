@@ -102,6 +102,7 @@ describe('handover downloads, feedback, delivery and reminders', () => {
 
     const exported = await request(app)
       .get(`/api/handovers/shared/${shareToken}/export`)
+      .set(auth(incomingToken))
       .expect(200);
 
     expect(exported.headers['content-type']).toContain('application/pdf');
@@ -181,7 +182,10 @@ describe('handover downloads, feedback, delivery and reminders', () => {
   it('counts share-link opens for the sender and resets them on rotation', async () => {
     const { handover, shareToken } = await createShared();
 
-    await request(app).post(`/api/handovers/shared/${shareToken}/opened`).expect(200);
+    await request(app)
+      .post(`/api/handovers/shared/${shareToken}/opened`)
+      .set(auth(incomingToken))
+      .expect(200);
     await request(app)
       .post(`/api/handovers/shared/${shareToken}/opened`)
       .set(auth(incomingToken))
@@ -236,6 +240,7 @@ describe('handover downloads, feedback, delivery and reminders', () => {
 
     await request(app)
       .post(`/api/handovers/shared/${shareToken}/feedback`)
+      .set(auth(incomingToken))
       .send({ message: 'General note: the runbook link is missing.' })
       .expect(201);
 
@@ -300,6 +305,7 @@ describe('handover downloads, feedback, delivery and reminders', () => {
 
     const short = await request(app)
       .post(`/api/handovers/shared/${shareToken}/feedback`)
+      .set(auth(incomingToken))
       .send({ message: 'no' });
     expect(short.status).toBe(400);
 

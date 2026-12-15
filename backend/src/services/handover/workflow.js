@@ -24,6 +24,8 @@ import {
   isIncoming,
   isMember,
   roleOf,
+  sourceAccessLabel,
+  sourceVisibleTo,
 } from '../access/policy.js';
 import { recordAudit } from '../audit.js';
 import { deliverOutbound } from '../delivery.js';
@@ -55,7 +57,7 @@ export function handoverAccess({ handover, project, user }) {
   const isCreator = String(handover.createdBy) === String(user._id);
   const isLead = canManageProject(project, user);
   // Acknowledgement is the recipient's own copy. A link expiring only closes
-  // anonymous access; the named member keeps reading until they leave the
+  // the share link; the named member keeps reading until they leave the
   // project. Before acknowledgement the live link is still the only proof
   // that sharing was intended. A superseded handover stays readable as
   // history, without a live link and without any write affordance.
@@ -536,7 +538,15 @@ export async function submitForReview({ handover, project, actor, req }) {
   });
 }
 
-export async function approveHandover({ handover, project, actor, note, req }) {
+export async function approveHandover({
+  handover,
+  project,
+  actor,
+  note,
+  override = false,
+  overrideReason,
+  req,
+}) {
   // Identity and role first: the idempotent shortcut must not answer a caller
   // who is not allowed to approve anything.
   if (String(handover.recipient) === String(actor._id)) {
@@ -568,10 +578,17 @@ export async function approveHandover({ handover, project, actor, note, req }) {
     (item) => hiddenCitationItems([item], sourceById, project, actor._id).length === 0,
   );
   const pending = readableItems.filter((item) => item.decision === 'pending');
-  if (pending.length > 0) {
+  const pendingClaimIds = pending.map((item) => item.claimId);
+  if (pending.length > 0 && !override) {
     throw unprocessable(
       `${pending.length} item(s) still need a review decision before approval`,
-      { pendingClaimIds: pending.map((item) => item.claimId) },
+      { pendingClaimIds },
+    );
+  }
+  const reason = String(overrideReason ?? '').trim();
+  if (pending.length > 0 && reason.length < 20) {
+    throw badRequest(
+      'An override needs a documented reason of at least 20 characters',
     );
   }
 
@@ -586,16 +603,36 @@ export async function approveHandover({ handover, project, actor, note, req }) {
     );
   }
 
+  const approvingOverride = pending.length > 0;
   handover.status = 'approved';
   handover.reviewer = actor._id;
   handover.approvedAt = new Date();
   handover.approvedBySnapshot = { name: actor.name, email: actor.email };
-  if (note) handover.reviewNote = String(note).slice(0, 600);
+  if (approvingOverride) {
+    handover.override = {
+      reason: reason.slice(0, 600),
+      by: actor._id,
+      byName: actor.name,
+      at: new Date(),
+      pendingClaimIds,
+    };
+    handover.reviewNote = [
+      `OVERRIDE: ${reason}`,
+      note ? String(note).trim() : '',
+    ]
+      .filter(Boolean)
+      .join(' / ')
+      .slice(0, 600);
+  } else if (note) {
+    handover.reviewNote = String(note).slice(0, 600);
+  }
   await withOptionalTransaction((session) =>
     saveVersion(
       handover,
       actor,
-      `approved by ${actor.name} with ${approvedItems.length} item(s)`,
+      approvingOverride
+        ? `approved by ${actor.name} with ${approvedItems.length} item(s) (override)`
+        : `approved by ${actor.name} with ${approvedItems.length} item(s)`,
       { session },
     ),
   );
@@ -603,11 +640,17 @@ export async function approveHandover({ handover, project, actor, note, req }) {
   await recordAudit({
     projectId: project._id,
     actor,
-    action: 'handover.approved',
+    action: approvingOverride ? 'handover.approved_with_override' : 'handover.approved',
     targetType: 'handover',
     targetId: handover._id,
     targetLabel: `Handover v${handover.version}`,
-    meta: { acceptedItems: approvedItems.length, note: note || null },
+    meta: {
+      acceptedItems: approvedItems.length,
+      note: note || null,
+      ...(approvingOverride
+        ? { overrideReason: reason.slice(0, 600), pendingClaimIds }
+        : {}),
+    },
     req,
     critical: true,
   });
@@ -620,6 +663,137 @@ export async function approveHandover({ handover, project, actor, note, req }) {
     entityId: handover._id,
     actor,
   });
+}
+
+export async function recipientPreviewSources({ handover, project }) {
+  const cited = new Set();
+  for (const item of handover.items || []) {
+    for (const citation of item.citations || []) {
+      if (citation.sourceId) cited.add(String(citation.sourceId));
+    }
+  }
+  const sources = cited.size
+    ? await Source.find({ _id: { $in: [...cited] }, project: project._id }).lean()
+    : [];
+  const byId = new Map(sources.map((source) => [String(source._id), source]));
+  const entries = [...cited]
+    .map((id) => byId.get(id))
+    .filter(Boolean)
+    .map((source) => ({
+      id: String(source._id),
+      name: source.name,
+      kind: source.kind,
+      accessLabel: sourceAccessLabel(source.visibility),
+      recipientCanRead: sourceVisibleTo(source, project, handover.recipient),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const items = (handover.items || []).map((item) => {
+    const restrictedSourceIds = (item.citations || [])
+      .map((citation) => byId.get(String(citation.sourceId)))
+      .filter((source) => source && !sourceVisibleTo(source, project, handover.recipient))
+      .map((source) => String(source._id));
+    return {
+      claimId: item.claimId,
+      readable: restrictedSourceIds.length === 0,
+      restrictedSourceIds: [...new Set(restrictedSourceIds)],
+    };
+  });
+
+  return {
+    recipient: {
+      id: String(handover.recipient),
+      name: handover.recipientSnapshot?.name || null,
+      role: handover.recipientSnapshot?.role || null,
+    },
+    sources: entries,
+    items,
+    counts: {
+      sources: entries.length,
+      restricted: entries.filter((entry) => !entry.recipientCanRead).length,
+      itemTotal: items.length,
+      itemRestricted: items.filter((entry) => !entry.readable).length,
+    },
+  };
+}
+
+export async function grantRecipientAccess({ handover, project, actor, enabled, req }) {
+  if (!['draft', 'in_review', 'approved'].includes(handover.status)) {
+    throw badRequest(
+      `Access can only be adjusted before sharing (current status: ${handover.status})`,
+    );
+  }
+  const recipientId = String(handover.recipient);
+  const cited = new Set();
+  for (const item of handover.items || []) {
+    for (const citation of item.citations || []) {
+      if (citation.sourceId) cited.add(String(citation.sourceId));
+    }
+  }
+  const sources = cited.size
+    ? await Source.find({ _id: { $in: [...cited] }, project: project._id, deletedAt: null })
+    : [];
+
+  const granted = [];
+  const revoked = [];
+  const skipped = [];
+  for (const source of sources) {
+    if (source.kind === 'confirmation') {
+      skipped.push({ id: String(source._id), name: source.name, reason: 'confirmation_source' });
+      continue;
+    }
+    if (source.visibility?.scope !== 'users') {
+      skipped.push({
+        id: String(source._id),
+        name: source.name,
+        reason: source.visibility?.scope === 'roles' ? 'team_scope' : 'public',
+      });
+      continue;
+    }
+    const users = (source.visibility.users || []).map(String);
+    const named = users.includes(recipientId);
+    if (enabled && !named) {
+      source.visibility.users.push(handover.recipient);
+      await source.save();
+      granted.push({ id: String(source._id), name: source.name });
+    } else if (!enabled && named) {
+      source.visibility.users = source.visibility.users.filter(
+        (entry) => String(entry?._id ?? entry) !== recipientId,
+      );
+      await source.save();
+      revoked.push({ id: String(source._id), name: source.name });
+    } else {
+      skipped.push({
+        id: String(source._id),
+        name: source.name,
+        reason: named ? 'already_granted' : 'not_granted',
+      });
+    }
+  }
+
+  await recordAudit({
+    projectId: project._id,
+    actor,
+    action: enabled ? 'handover.access_granted' : 'handover.access_revoked',
+    targetType: 'handover',
+    targetId: handover._id,
+    targetLabel: `Handover v${handover.version}`,
+    meta: {
+      recipientId,
+      grantedCount: granted.length,
+      revokedCount: revoked.length,
+      sourceIds: (enabled ? granted : revoked).map((entry) => entry.id),
+    },
+    req,
+    critical: true,
+  });
+
+  return {
+    granted,
+    revoked,
+    skipped,
+    ...(await recipientPreviewSources({ handover, project })),
+  };
 }
 
 export async function rejectHandover({ handover, project, actor, note, req }) {
@@ -1049,7 +1223,7 @@ export async function acknowledgeHandover({
   const auditViewer = auditActor === undefined ? actor : auditActor;
   await recordAudit({
     projectId: project._id,
-    actor: auditViewer || { name: 'Anonymous share-link visitor' },
+    actor: auditViewer,
     action: 'handover.acknowledged',
     targetType: 'handover',
     targetId: handover._id,
@@ -1058,7 +1232,6 @@ export async function acknowledgeHandover({
       shownItems: shownItemIds.length,
       revokedItems: revokedItems.length,
       acknowledgedVersion,
-      anonymous: !auditViewer,
       ...(channel ? { channel } : {}),
     },
     req,

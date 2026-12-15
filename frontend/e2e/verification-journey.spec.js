@@ -1,49 +1,44 @@
 import { test, expect } from '@playwright/test';
+import {
+  PASSWORD,
+  USERS,
+  ensureWorkspace,
+  loginViaForm,
+  openAtlas,
+} from './support/workspace.js';
 
-/**
- * The journey the Round 3 report promises: a new person registers, follows the
- * confirmation link, lands on the page that consumes the token, and is then
- * added to a project by the lead. The login screen offers seeded profiles only,
- * so registration is exercised through the API and the confirmation page
- * through the browser.
- */
 test.describe.configure({ mode: 'serial' });
 
 const EMAIL = `verify-journey-${Date.now()}@example.com`;
-const PASSWORD = 'Threadline#2026';
 
-test('register, confirm the link, then join a project', async ({ page, request }) => {
-  await test.step('seed the demo workspace', async () => {
-    const seeded = await request.post('/api/demo/seed');
-    expect(seeded.ok()).toBeTruthy();
+test('register, confirm the link, then join a project', async ({ page }) => {
+  await test.step('prepare a real workspace', async () => {
+    await ensureWorkspace(page.request);
   });
 
-  await test.step('register and open the confirmation link', async () => {
-    const registered = await request.post('/api/auth/register', {
-      data: { name: 'Nadia Confirmed', email: EMAIL, password: PASSWORD },
-    });
-    expect(registered.ok()).toBeTruthy();
-    const { verificationUrl } = await registered.json();
-    expect(verificationUrl).toContain('/verify-email?token=');
+  await test.step('register through the public form', async () => {
+    await page.goto('/register');
+    await expect(
+      page.getByRole('heading', { name: /Start a workspace where the evidence stays attached/ }),
+    ).toBeVisible();
+    await page.locator('#register-name').fill('Nadia Confirmed');
+    await page.locator('#register-email').fill(EMAIL);
+    await page.locator('#register-password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
+  });
 
-    await page.goto(verificationUrl);
+  await test.step('follow the confirmation link', async () => {
+    await page.getByRole('button', { name: 'Confirm email now' }).click();
     await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
-  });
-
-  await test.step('continue from the confirmation page', async () => {
-    await page.getByRole('button', { name: 'Continue to the workspace' }).click();
+    await page.getByRole('button', { name: 'Continue to sign in' }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('heading', { name: 'Choose a profile to enter' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   });
 
   await test.step('return as the lead', async () => {
-    await page
-      .getByRole('button', { name: /Enter the Atlas workspace as Subham Sahu/i })
-      .click();
-    await page
-      .locator('#main')
-      .getByRole('link', { name: /Project Atlas - Billing Service Migration/i })
-      .click();
+    await loginViaForm(page, USERS.lead.email);
+    await openAtlas(page);
   });
 
   await test.step('add the confirmed account to the project', async () => {

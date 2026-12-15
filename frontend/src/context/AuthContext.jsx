@@ -1,5 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, getToken, setToken, setUnauthorizedHandler, TOKEN_KEY } from '../lib/api.js';
+import {
+  api,
+  clearSessionTokens,
+  getRefreshToken,
+  getToken,
+  REFRESH_KEY,
+  refreshAccessToken,
+  setSessionTokens,
+  setUnauthorizedHandler,
+  TOKEN_KEY,
+} from '../lib/api.js';
 
 const AuthContext = createContext(null);
 
@@ -9,7 +19,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      setToken(null);
+      clearSessionTokens();
       setUser(null);
     });
     return () => setUnauthorizedHandler(null);
@@ -17,37 +27,40 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    if (!getToken()) {
-      setBooting(false);
-      return undefined;
-    }
-    api
-      .get('/api/auth/me')
-      .then((data) => {
+    const boot = async () => {
+      if (!getToken() && !getRefreshToken()) {
+        setBooting(false);
+        return;
+      }
+      try {
+        if (!getToken()) {
+          const refreshed = await refreshAccessToken();
+          if (!refreshed) {
+            if (active) setUser(null);
+            return;
+          }
+        }
+        const data = await api.get('/api/auth/me');
         if (active) setUser(data.user);
-      })
-      .catch((error) => {
+      } catch (error) {
         if (!active) return;
-        // A cold-start failure must not throw away a session that is still
-        // valid: only an explicit rejection from the API ends it.
-        if (error?.status === 401 || error?.status === 403) setToken(null);
+        if (error?.status === 401 || error?.status === 403) clearSessionTokens();
         setUser(null);
-      })
-      .finally(() => {
+      } finally {
         if (active) setBooting(false);
-      });
+      }
+    };
+    boot();
     return () => {
       active = false;
     };
   }, []);
 
-  // Signing out in one tab clears the shared token, so every other tab must
-  // drop its in-memory user instead of firing anonymous requests.
   useEffect(() => {
     const onStorage = (event) => {
-      if (event.key && event.key !== TOKEN_KEY) return;
-      if (!getToken()) {
-        setToken(null);
+      if (event.key && event.key !== TOKEN_KEY && event.key !== REFRESH_KEY) return;
+      if (!getToken() && !getRefreshToken()) {
+        clearSessionTokens();
         setUser(null);
       }
     };
@@ -55,14 +68,12 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // Demo personas have no published password. The API issues their session
-  // for seeded personas, even after seeding is switched off.
-  const loginDemo = useCallback(async (email) => {
-    const data = await api.post('/api/demo/session', { email });
-    if (!data?.token) {
-      throw new Error('The demo session could not be started. Please try again.');
+  const login = useCallback(async (email, password) => {
+    const data = await api.post('/api/auth/login', { email, password });
+    if (!data?.accessToken || !data?.refreshToken || !data?.user) {
+      throw new Error('The sign-in response was incomplete. Please try again.');
     }
-    setToken(data.token);
+    setSessionTokens(data);
     setUser(data.user);
     return data.user;
   }, []);
@@ -71,10 +82,11 @@ export function AuthProvider({ children }) {
     try {
       await api.post('/api/auth/logout');
     } catch {
-      /* the stored token may already be revoked or expired */
+      /* the session may already be revoked or unreachable */
+    } finally {
+      clearSessionTokens();
+      setUser(null);
     }
-    setToken(null);
-    setUser(null);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -84,8 +96,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, booting, loginDemo, logout, refresh }),
-    [user, booting, loginDemo, logout, refresh],
+    () => ({ user, booting, login, logout, refresh }),
+    [user, booting, login, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

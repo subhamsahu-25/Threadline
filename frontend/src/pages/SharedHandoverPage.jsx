@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Clock3,
@@ -60,6 +60,7 @@ function SharedShell({ children }) {
 function LinkProblem({ error }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const expired = error?.code === 'share_expired' || error?.status === 410;
   const wrongRecipient = error?.status === 403 && Boolean(user);
   const signInRequired = error?.status === 403 && !user;
@@ -94,7 +95,10 @@ function LinkProblem({ error }) {
         <p className="mx-auto mt-2 max-w-md text-[13px] leading-6 text-ink-muted">{description}</p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           {signInRequired && (
-            <Button icon={LogIn} onClick={() => navigate('/login')}>
+            <Button
+              icon={LogIn}
+              onClick={() => navigate('/login', { state: { from: location.pathname } })}
+            >
               Sign in
             </Button>
           )}
@@ -103,14 +107,14 @@ function LinkProblem({ error }) {
               icon={LogOut}
               onClick={async () => {
                 await logout();
-                navigate('/login', { replace: true });
+                navigate('/login', { replace: true, state: { from: location.pathname } });
               }}
             >
               Sign out and switch account
             </Button>
           )}
           {user && (
-            <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/')}>
+            <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/app')}>
               Go to my workspace
             </Button>
           )}
@@ -241,15 +245,6 @@ export default function SharedHandoverPage() {
           )}
         </div>
       </div>
-
-      {data?.publicPreview && (
-        <p className="mb-4 rounded-md border border-line bg-white px-3 py-2 text-[11px] leading-5 text-ink-muted">
-          Demo preview: this link opens without an account so it can be evaluated freely, and the
-          acknowledgement is recorded against the demo recipient. Notes you send are labelled
-          “Anonymous demo visitor”. In a real project, only the named recipient can open it after
-          signing in.
-        </p>
-      )}
 
       <RecipientHandover
         handover={handover}

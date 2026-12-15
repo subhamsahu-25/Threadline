@@ -416,7 +416,7 @@ export default function SourcesPage() {
           title={sources.length === 0 ? 'No sources yet' : 'No sources match this filter'}
           description={
             sources.length === 0
-              ? 'Upload handover notes, architecture decisions, sprint exports or incident reviews. PDF, DOCX, Markdown, CSV, JSON and TXT are supported.'
+              ? 'Upload handover notes, architecture decisions, sprint exports, incident reviews or chat exports. PDF, DOCX, Markdown, CSV, JSON, TXT and ZIP archives are supported.'
               : 'Try a different status filter or clear the search.'
           }
           action={
@@ -455,6 +455,20 @@ export default function SourcesPage() {
                       <h2 className="text-[13.5px] font-semibold leading-5">{source.name}</h2>
                       <SourceStatusBadge status={source.status} />
                       <SensitivityBadge sensitivity={source.sensitivity} />
+                      {source.accessLabel && (
+                        <Badge
+                          tone={
+                            source.accessLabel === 'Public'
+                              ? 'green'
+                              : source.accessLabel === 'Team'
+                                ? 'blue'
+                                : 'red'
+                          }
+                          title="Public: whole project · Team: named roles · Restricted: named people"
+                        >
+                          {source.accessLabel}
+                        </Badge>
+                      )}
                       {source.aiPolicy?.allowExternal === false && (
                         <Badge
                           tone="slate"
@@ -761,7 +775,7 @@ export default function SourcesPage() {
                 <UploadCloud className="mx-auto h-7 w-7 text-ink-faint" aria-hidden="true" />
                 <p className="mt-2 text-[12.5px] font-semibold">Drop files here or browse</p>
                 <p className="mt-0.5 text-[10.5px] text-ink-muted">
-                  TXT, MD, CSV, JSON, PDF or DOCX · up to 20 files, 15 MB each
+                  TXT, MD, CSV, JSON, PDF, DOCX or ZIP · up to 20 files, 15 MB each
                 </p>
                 <Button
                   variant="secondary"
@@ -775,7 +789,7 @@ export default function SourcesPage() {
                   ref={fileInput}
                   type="file"
                   multiple
-                  accept=".txt,.md,.markdown,.csv,.json,.pdf,.docx"
+                  accept=".txt,.md,.markdown,.csv,.json,.pdf,.docx,.zip"
                   className="sr-only"
                   onChange={(event) => addFiles(Array.from(event.target.files || []))}
                 />

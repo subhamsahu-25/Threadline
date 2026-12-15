@@ -27,8 +27,6 @@ export default function ProjectLayout() {
   const { setCurrentProject, upsertProject } = useWorkspace();
   const { data, error, loading, reload } = useAsync(
     () => api.get(`/api/projects/${projectId}`),
-    // Refetch when the signed-in identity changes: the project payload carries
-    // the caller's role, so a persona switch must not reuse the old one.
     [projectId, user?.id],
   );
 
@@ -72,7 +70,7 @@ export default function ProjectLayout() {
             : error.message}
         </p>
         <div className="mt-5 flex gap-2">
-          <Button variant="secondary" onClick={() => navigate('/')}>
+          <Button variant="secondary" onClick={() => navigate('/app')}>
             Back to projects
           </Button>
           <Button onClick={() => reload().catch(() => {})}>Try again</Button>

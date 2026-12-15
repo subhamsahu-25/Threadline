@@ -4,7 +4,7 @@ import {
   DEMO_PROJECT_KEY,
   buildDemoDocuments,
   seedDemo,
-} from '../src/demo/seed.js';
+} from './fixtures/workspace.js';
 import { Document, Project, Source } from '../src/models/index.js';
 
 function dayIso(now, offsetDays) {

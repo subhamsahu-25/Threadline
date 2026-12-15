@@ -7,7 +7,6 @@ import { authenticate } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import authRoutes from './routes/auth.routes.js';
 import clarificationRoutes from './routes/clarification.routes.js';
-import demoRoutes from './routes/demo.routes.js';
 import handoverRoutes, { sharedHandoverRouter } from './routes/handover.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import projectRoutes from './routes/project.routes.js';
@@ -84,11 +83,6 @@ app.use('/api/handovers/shared', sharedHandoverRouter);
 app.use('/api/handovers', authenticate, handoverRoutes);
 app.use('/api/clarifications', authenticate, clarificationRoutes);
 app.use('/api/notifications', authenticate, notificationRoutes);
-// Persona sign-in and the workspace status stay reachable on every deployment;
-// only /seed is gated (inside the router) by ALLOW_DEMO_SEED. Judges must never
-// be locked out of a workspace that was seeded before the flag was turned off.
-app.use('/api/demo', demoRoutes);
-
 app.use(notFoundHandler);
 app.use(errorHandler);
 

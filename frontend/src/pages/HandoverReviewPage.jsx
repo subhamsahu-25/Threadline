@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
   FileSignature,
   GitCompareArrows,
   History,
@@ -76,6 +77,11 @@ export default function HandoverReviewPage() {
   const [approveOpen, setApproveOpen] = useState(false);
   const [approveNote, setApproveNote] = useState('');
   const [approveError, setApproveError] = useState('');
+  const [overrideMode, setOverrideMode] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [preview, setPreview] = useState({ loading: false, error: null, data: null });
+  const [granting, setGranting] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
   const [rejectError, setRejectError] = useState('');
@@ -278,20 +284,66 @@ export default function HandoverReviewPage() {
   };
 
   const approve = async () => {
+    const overridden = overrideMode && counts.pending > 0;
     setWorking('approve');
     setApproveError('');
     try {
       const response = await api.post(`/api/handovers/${handoverId}/approve`, {
         note: approveNote.trim() || undefined,
+        ...(overridden
+          ? { override: true, overrideReason: overrideReason.trim() }
+          : {}),
       });
       update(response.handover);
       setApproveOpen(false);
       setApproveNote('');
-      toast.success('Handover approved. It can now be shared with the recipient.');
+      setOverrideMode(false);
+      setOverrideReason('');
+      toast.success(
+        overridden
+          ? 'Handover approved with a documented override. The reason is stored in the version and audit log.'
+          : 'Handover approved. It can now be shared with the recipient.',
+      );
     } catch (err) {
       setApproveError(errorMessage(err));
     } finally {
       setWorking(null);
+    }
+  };
+
+  const openRecipientPreview = async () => {
+    setPreviewOpen(true);
+    setPreview((current) => ({ ...current, loading: true, error: null }));
+    try {
+      const response = await api.get(`/api/handovers/${handoverId}/recipient-preview`);
+      setPreview({ loading: false, error: null, data: response.preview });
+    } catch (err) {
+      setPreview({ loading: false, error: err, data: null });
+    }
+  };
+
+  const toggleGrant = async (enabled) => {
+    if (granting) return;
+    setGranting(true);
+    try {
+      const response = await api.post(
+        `/api/handovers/${handoverId}/grant-recipient-access`,
+        { enabled },
+      );
+      setPreview((current) => ({
+        loading: false,
+        error: null,
+        data: { ...(current.data || {}), ...response },
+      }));
+      toast.success(
+        enabled
+          ? `Granted ${handover.recipientSnapshot?.name || 'the recipient'} access to ${response.granted.length} restricted source(s).`
+          : `Withdrew the recipient from ${response.revoked.length} source(s).`,
+      );
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setGranting(false);
     }
   };
 
@@ -586,6 +638,11 @@ export default function HandoverReviewPage() {
         actions={
           <>
             {(isAuthor || isLead) && (
+              <Button variant="secondary" size="sm" icon={Eye} onClick={openRecipientPreview}>
+                Recipient preview
+              </Button>
+            )}
+            {(isAuthor || isLead) && (
               <Button variant="secondary" size="sm" icon={History} onClick={openVersions}>
                 History
               </Button>
@@ -637,6 +694,8 @@ export default function HandoverReviewPage() {
                 icon={ShieldCheck}
                 onClick={() => {
                   setApproveError('');
+                  setOverrideMode(false);
+                  setOverrideReason('');
                   setApproveOpen(true);
                 }}
               >
@@ -684,6 +743,11 @@ export default function HandoverReviewPage() {
             <Badge tone="green" dot>
               Approved {formatRelative(handover.approvedAt)} by{' '}
               {handover.approvedBySnapshot?.name || 'lead'}
+            </Badge>
+          )}
+          {handover.override?.reason && (
+            <Badge tone="orange" dot title={handover.override.reason}>
+              Approved with override
             </Badge>
           )}
           {handover.status === 'shared' && (
@@ -894,6 +958,59 @@ export default function HandoverReviewPage() {
           <div className="mt-3">
             <WorkflowStepper status={handover.status} />
           </div>
+          {handover.override?.reason && (
+            <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900">
+              <p className="font-semibold">
+                Override on record
+                {handover.override.byName ? ` · ${handover.override.byName}` : ''}
+                {handover.override.at ? ` · ${formatDateTime(handover.override.at)}` : ''}
+              </p>
+              <p className="mt-0.5">{handover.override.reason}</p>
+              <p className="mt-0.5 font-mono text-[9.5px] text-amber-800/80">
+                {handover.override.pendingClaimIds?.length || 0} pending item(s) waived
+              </p>
+            </div>
+          )}
+          {handover.reviewNote && !handover.override?.reason && (
+            <p className="mt-2 text-[10.5px] text-ink-muted">
+              Reviewer note: {handover.reviewNote}
+            </p>
+          )}
+          {handover.blockers && (isAuthor || isLead) && (
+            <div className="mt-3 rounded-md border border-line bg-slate-50/60 p-3">
+              <p className="eyebrow">Reviewer blockers</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Badge tone={handover.blockers.pendingItems ? 'amber' : 'green'}>
+                  {handover.blockers.pendingItems} pending
+                </Badge>
+                <Badge tone={handover.blockers.checklistGaps ? 'amber' : 'green'}>
+                  {handover.blockers.checklistGaps} checklist gap
+                  {handover.blockers.checklistGaps === 1 ? '' : 's'}
+                </Badge>
+                <Badge tone={handover.blockers.missingEvidence ? 'orange' : 'green'}>
+                  {handover.blockers.missingEvidence} without evidence
+                </Badge>
+                <Badge tone={handover.blockers.hiddenItems ? 'slate' : 'green'}>
+                  {handover.blockers.hiddenItems} hidden from you
+                </Badge>
+                {handover.checklist && (
+                  <Badge tone="navy">
+                    Checklist {handover.checklist.grade} · {handover.checklist.score}/100
+                  </Badge>
+                )}
+              </div>
+              {handover.checklist?.gaps?.length > 0 && (
+                <ul className="mt-2 space-y-1 text-[10.5px] leading-4 text-ink-muted">
+                  {handover.checklist.gaps.map((gap) => (
+                    <li key={gap.id}>
+                      <span className="font-semibold text-ink-soft">{gap.label}:</span>{' '}
+                      {gap.question}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {canReviewItems && counts.pending > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-slate-50 px-2.5 py-1.5">
               <span className="text-[10.5px] text-ink-muted">
@@ -1460,18 +1577,58 @@ export default function HandoverReviewPage() {
             <Button variant="ghost" onClick={() => setApproveOpen(false)}>
               Cancel
             </Button>
-            <Button icon={ShieldCheck} loading={working === 'approve'} onClick={approve}>
-              Approve handover
+            <Button
+              icon={ShieldCheck}
+              loading={working === 'approve'}
+              disabled={
+                counts.pending > 0 &&
+                overrideMode &&
+                overrideReason.trim().length < 20
+              }
+              onClick={approve}
+            >
+              {overrideMode && counts.pending > 0 ? 'Approve with override' : 'Approve handover'}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
           {counts.pending > 0 && (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-5 text-amber-900">
-              {pluralize(counts.pending, 'item')} still need a decision. Approval will be rejected by
-              the server until every item is decided.
-            </p>
+            <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11.5px] leading-5 text-amber-900">
+              <p>
+                {pluralize(counts.pending, 'item')} still need a decision. Approval is rejected by
+                the server until every item is decided, unless you record a documented override.
+              </p>
+              <label className="flex items-start gap-2 text-[11.5px] font-medium">
+                <input
+                  type="checkbox"
+                  id="override-pending"
+                  checked={overrideMode}
+                  onChange={(event) => {
+                    setOverrideMode(event.target.checked);
+                    setApproveError('');
+                  }}
+                  className="mt-0.5 h-3.5 w-3.5 rounded border-line-strong text-amber-700 focus:ring-amber-300"
+                />
+                Override the pending items and approve now
+              </label>
+            </div>
+          )}
+          {overrideMode && counts.pending > 0 && (
+            <Field
+              label="Override reason (required, at least 20 characters)"
+              htmlFor="override-reason"
+              hint="Stored on the handover version and in the audit log."
+            >
+              <Textarea
+                id="override-reason"
+                value={overrideReason}
+                onChange={(event) => setOverrideReason(event.target.value)}
+                rows={3}
+                maxLength={600}
+                placeholder="Why is it acceptable to approve while items are still pending?"
+              />
+            </Field>
           )}
           <Field label="Approval note (optional)" htmlFor="approval-note">
             <Textarea
@@ -1489,6 +1646,100 @@ export default function HandoverReviewPage() {
             </p>
           )}
         </div>
+      </Modal>
+
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="Recipient preview"
+        description={`What ${handover.recipientSnapshot?.name || 'the recipient'} can read when this is shared, computed from live source permissions.`}
+        footer={
+          <>
+            {preview.data &&
+              canShare &&
+              preview.data.sources?.some((entry) => entry.accessLabel === 'Restricted') && (
+                <Button
+                  variant="secondary"
+                  loading={granting}
+                  onClick={() => toggleGrant(preview.data.counts.restricted > 0)}
+                >
+                  {preview.data.counts.restricted > 0
+                    ? `Grant ${handover.recipientSnapshot?.name || 'recipient'} access`
+                    : 'Withdraw recipient access'}
+                </Button>
+              )}
+            <Button variant="ghost" onClick={() => setPreviewOpen(false)}>
+              Close
+            </Button>
+          </>
+        }
+      >
+        {preview.loading ? (
+          <LoadingBlock rows={2} />
+        ) : preview.error ? (
+          <ErrorState
+            title="Could not build the recipient preview"
+            error={preview.error}
+            onRetry={() => openRecipientPreview()}
+          />
+        ) : preview.data ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              <Badge tone={preview.data.counts.restricted === 0 ? 'green' : 'amber'}>
+                {preview.data.counts.sources} cited source
+                {preview.data.counts.sources === 1 ? '' : 's'}
+              </Badge>
+              <Badge tone={preview.data.counts.restricted === 0 ? 'green' : 'red'}>
+                {preview.data.counts.restricted} restricted
+              </Badge>
+              <Badge
+                tone={
+                  preview.data.counts.itemRestricted === 0 ? 'green' : 'orange'
+                }
+              >
+                {preview.data.counts.itemTotal - preview.data.counts.itemRestricted} of{' '}
+                {preview.data.counts.itemTotal} items readable
+              </Badge>
+            </div>
+            {preview.data.sources?.length === 0 ? (
+              <p className="text-[11.5px] text-ink-muted">
+                No cited sources are attached to this handover yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
+                {preview.data.sources.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center gap-2 px-3 py-2 text-[11.5px]"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium text-ink">
+                      {entry.name}
+                    </span>
+                    <Badge
+                      tone={
+                        entry.accessLabel === 'Public'
+                          ? 'green'
+                          : entry.accessLabel === 'Team'
+                            ? 'blue'
+                            : 'red'
+                      }
+                    >
+                      {entry.accessLabel}
+                    </Badge>
+                    <Badge tone={entry.recipientCanRead ? 'green' : 'slate'}>
+                      {entry.recipientCanRead ? 'Recipient can read' : 'Hidden from recipient'}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-[10.5px] leading-4 text-ink-muted">
+              Granting adds {handover.recipientSnapshot?.name || 'the recipient'} by name to every
+              Restricted source cited here. Team-scoped sources keep their role rule; if the
+              recipient is not in one of those roles, widen it in Sources.
+            </p>
+          </div>
+        ) : null}
       </Modal>
 
       <Modal
@@ -1546,10 +1797,10 @@ export default function HandoverReviewPage() {
         }
         description={
           shareLink
-            ? 'Give this link to the recipient. It opens read-only, and the demo workspace link needs no sign-in.'
+            ? 'Give this link to the recipient. It opens read-only and only for the named recipient.'
             : handover.status === 'shared'
               ? 'Renewing replaces the current link and resets the expiry. The previous link stops working.'
-              : 'Sharing creates a time-limited, read-only link. The named recipient signs in first, except in the demo workspace.'
+              : 'Sharing creates a time-limited, read-only link. The named recipient signs in to open it.'
         }
         footer={
           shareLink ? (

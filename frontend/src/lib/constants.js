@@ -1,42 +1,3 @@
-export const DEMO_PERSONAS = [
-  {
-    name: 'Subham Sahu',
-    email: 'subham@threadline.demo',
-    role: 'lead',
-    tag: 'PROJECT LEAD',
-    description: 'Full governance: sources, approvals, audit and handover sign-off.',
-    accent: 'navy',
-    abilities: ['Approve', 'Share', 'Restrict sources', 'Audit log'],
-  },
-  {
-    name: 'Rohan Mehta',
-    email: 'rohan@threadline.demo',
-    role: 'contributor',
-    tag: 'OUTGOING · T-14',
-    description: 'Rotating off Atlas. Their notes and decisions are the handover’s source material.',
-    accent: 'amber',
-    abilities: ['Upload sources', 'Review items'],
-  },
-  {
-    name: 'Ananya Rao',
-    email: 'ananya@threadline.demo',
-    role: 'contributor',
-    tag: 'INCOMING',
-    description: 'The handover recipient. Sees only items backed by sources they may read.',
-    accent: 'green',
-    abilities: ['Open shared link', 'Acknowledge'],
-  },
-  {
-    name: 'Vikram Nair',
-    email: 'vikram@threadline.demo',
-    role: 'observer',
-    tag: 'OBSERVER',
-    description: 'Read-only oversight. Cannot upload, review, approve or edit project content.',
-    accent: 'slate',
-    abilities: ['Read-only access'],
-  },
-];
-
 export const ROLE_LABELS = {
   lead: 'Project lead',
   contributor: 'Contributor',
@@ -124,6 +85,7 @@ export const SOURCE_KINDS = {
   upload: 'Uploaded file',
   github: 'GitHub repository',
   drive: 'Google Drive',
+  chat: 'Chat export',
 };
 
 export const DECISION_LABELS = {
@@ -154,8 +116,12 @@ export const AUDIT_ACTION_LABELS = {
   'clarification.closed': 'Question closed',
   'clarification.declined': 'Question declined',
   'document.viewed': 'Document opened',
+  'evidence.rechecked': 'Evidence quote rechecked',
   'handover.acknowledged': 'Handover acknowledged',
+  'handover.access_granted': 'Recipient granted source access',
+  'handover.access_revoked': 'Recipient source access withdrawn',
   'handover.approved': 'Handover approved',
+  'handover.approved_with_override': 'Handover approved over pending items',
   'handover.created': 'Handover created',
   'handover.feedback_received': 'Recipient feedback received',
   'handover.feedback_resolved': 'Recipient feedback resolved',

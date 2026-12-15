@@ -55,7 +55,11 @@ export async function generateJson({ system, prompt, schema, temperature = 0.1, 
     return await requestModel(env.geminiModel, body);
   } catch (error) {
     const fallback = env.geminiFallbackModel;
-    if (!fallback || fallback === env.geminiModel || !FALLBACK_STATUSES.has(error.status)) {
+    if (
+      !fallback ||
+      fallback === env.geminiModel ||
+      (error.status !== undefined && !FALLBACK_STATUSES.has(error.status))
+    ) {
       throw error;
     }
     logger.warn(

@@ -168,7 +168,7 @@ describe('account security', () => {
     await LoginThrottle.deleteMany({ user: user._id });
     const recovered = await login(email);
     expect(recovered.status).toBe(200);
-    expect(recovered.body.token).toBeTruthy();
+    expect(recovered.body.accessToken).toBeTruthy();
   });
 
   it('serves API responses with a strict content security policy', async () => {

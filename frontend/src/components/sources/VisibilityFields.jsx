@@ -2,9 +2,9 @@ import { titleCase } from '../../lib/format.js';
 import { Field, Select } from '../ui.jsx';
 
 const VISIBILITY_SCOPES = [
-  { value: 'project', label: 'Everyone on the project' },
-  { value: 'roles', label: 'Specific project roles' },
-  { value: 'users', label: 'Specific people' },
+  { value: 'project', label: 'Public — everyone on the project' },
+  { value: 'roles', label: 'Team — specific project roles' },
+  { value: 'users', label: 'Restricted — specific people' },
 ];
 
 export default function VisibilityFields({ visibility, onChange, members = [], compact = false }) {

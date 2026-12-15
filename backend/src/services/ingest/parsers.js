@@ -21,6 +21,7 @@ export const ALLOWED_EXTENSIONS = new Set([
   '.json',
   '.pdf',
   '.docx',
+  '.zip',
 ]);
 
 export function extensionOf(filename) {
@@ -89,7 +90,14 @@ function assertContentMatchesExtension(extension, buffer) {
       'This file is named .docx but its contents are not a Word document. Save it as .docx and upload again.',
     );
   }
-  if (extension !== '.pdf' && extension !== '.docx') {
+  if (extension === '.zip' && !isZip) {
+    throw new AppError(
+      415,
+      'file_type_mismatch',
+      'This file is named .zip but its contents are not a ZIP archive. Export it again and upload the new file.',
+    );
+  }
+  if (extension !== '.pdf' && extension !== '.docx' && extension !== '.zip') {
     if (isPdf || isZip) {
       throw new AppError(
         415,

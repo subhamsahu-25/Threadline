@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { auth, idOf, app, request, seed, startDb, stopDb, tokenOf } from './helpers.js';
+import {auth, idOf, app, request, seed, startDb, stopDb, tokenOf, loginSeeded } from './helpers.js';
 import {
   Claim,
   Document,
@@ -328,22 +328,16 @@ describe('round 3 hardenings', () => {
   });
 
   it('revokes only the signing-out session, and logout-all ends every session', async () => {
-    const first = await request(app)
-      .post('/api/demo/session')
-      .send({ email: INCOMING })
-      .expect(200);
-    const second = await request(app)
-      .post('/api/demo/session')
-      .send({ email: INCOMING })
-      .expect(200);
+    const first = await loginSeeded(INCOMING);
+    const second = await loginSeeded(INCOMING);
 
-    await request(app).get('/api/auth/me').set(auth(first.body.token)).expect(200);
-    await request(app).post('/api/auth/logout').set(auth(first.body.token)).expect(200);
-    await request(app).get('/api/auth/me').set(auth(first.body.token)).expect(401);
-    await request(app).get('/api/auth/me').set(auth(second.body.token)).expect(200);
+    await request(app).get('/api/auth/me').set(auth(first.accessToken)).expect(200);
+    await request(app).post('/api/auth/logout').set(auth(first.accessToken)).expect(200);
+    await request(app).get('/api/auth/me').set(auth(first.accessToken)).expect(401);
+    await request(app).get('/api/auth/me').set(auth(second.accessToken)).expect(200);
 
-    await request(app).post('/api/auth/logout-all').set(auth(second.body.token)).expect(200);
-    await request(app).get('/api/auth/me').set(auth(second.body.token)).expect(401);
+    await request(app).post('/api/auth/logout-all').set(auth(second.accessToken)).expect(200);
+    await request(app).get('/api/auth/me').set(auth(second.accessToken)).expect(401);
     await request(app).get('/api/auth/me').set(auth(incomingToken)).expect(401);
   });
 

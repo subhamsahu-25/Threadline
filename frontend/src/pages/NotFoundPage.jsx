@@ -20,11 +20,11 @@ export default function NotFoundPage() {
           still where you left them.
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          <Button icon={ArrowLeft} onClick={() => navigate('/')}>
+          <Button icon={ArrowLeft} onClick={() => navigate('/app')}>
             Back to projects
           </Button>
           <Link
-            to="/"
+            to="/app"
             className="inline-flex h-9 items-center rounded-md px-3 text-[12.5px] font-semibold text-brand-700 transition hover:bg-brand-50"
           >
             Open workspace

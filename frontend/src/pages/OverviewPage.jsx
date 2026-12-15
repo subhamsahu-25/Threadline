@@ -503,6 +503,128 @@ export default function OverviewPage() {
           </div>
         </Card>
 
+        {data.checklist && (
+          <Card className="p-5 lg:col-span-8">
+            <SectionHeading
+              eyebrow="Handover checklist"
+              title={`12-point checklist · ${data.checklist.grade}`}
+              description={`${data.checklist.covered} covered, ${data.checklist.partial} partial, ${data.checklist.missing} missing · score ${data.checklist.score}/100`}
+              action={
+                <Badge
+                  tone={
+                    data.checklist.grade === 'Complete' || data.checklist.grade === 'Strong'
+                      ? 'green'
+                      : data.checklist.grade === 'Gaps'
+                        ? 'amber'
+                        : 'red'
+                  }
+                >
+                  {data.checklist.grade}
+                </Badge>
+              }
+            />
+            <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              {(data.checklist.items || []).map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-start gap-2 rounded-lg border border-line bg-slate-50/60 px-2.5 py-2"
+                >
+                  <span
+                    className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                      item.status === 'covered'
+                        ? 'bg-emerald-500'
+                        : item.status === 'partial'
+                          ? 'bg-amber-500'
+                          : 'bg-red-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[11.5px] font-semibold text-ink">
+                      {item.label}
+                    </span>
+                    <span className="block text-[10.5px] leading-4 text-ink-muted">
+                      {item.detail}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {data.checklist.gaps?.length > 0 && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+                <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-900">
+                  <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
+                  Questions to close the gaps
+                </p>
+                <ul className="mt-1.5 space-y-1 text-[11.5px] leading-4 text-amber-900">
+                  {data.checklist.gaps.map((gap) => (
+                    <li key={gap.id}>
+                      <span className="font-semibold">{gap.label}:</span> {gap.question}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
+        )}
+
+        {data.evolution?.topics?.length > 0 && (
+          <Card className="p-5 lg:col-span-8">
+            <SectionHeading
+              eyebrow="Decision evolution"
+              title="How claims changed over time"
+              description={`${data.evolution.topics.length} topic(s) with ${data.evolution.totalVersions} version(s) traced across superseded and revised claims.`}
+            />
+            <div className="mt-3 space-y-3">
+              {data.evolution.topics.map((topic) => (
+                <div key={topic.topicKey} className="rounded-lg border border-line p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[12px] font-semibold text-ink">
+                      {topic.topic || topic.topicKey}
+                    </p>
+                    <Badge tone="slate">{topic.versionCount} versions</Badge>
+                    {topic.supersededCount > 0 && (
+                      <Badge tone="amber">{topic.supersededCount} superseded</Badge>
+                    )}
+                  </div>
+                  <ol className="mt-2 space-y-1.5">
+                    {topic.versions.map((version, index) => (
+                      <li
+                        key={`${version.claimId}-${index}`}
+                        className="flex items-start gap-2 text-[11.5px] leading-4"
+                      >
+                        <span className="mt-0.5 shrink-0 font-mono text-[9px] uppercase tracking-wider text-ink-faint">
+                          v{index + 1}
+                        </span>
+                        <span
+                          className={`min-w-0 flex-1 ${
+                            version.status === 'superseded'
+                              ? 'text-ink-faint line-through'
+                              : 'text-ink-soft'
+                          }`}
+                        >
+                          {version.statement}
+                        </span>
+                        <Badge
+                          tone={
+                            version.change === 'superseded'
+                              ? 'slate'
+                              : version.change === 'introduced'
+                                ? 'navy'
+                                : 'amber'
+                          }
+                        >
+                          {version.change}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         {data.conflicts?.length > 0 && (
           <div className="space-y-3 lg:col-span-8" id="conflicts">
             <SectionHeading

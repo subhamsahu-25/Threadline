@@ -65,7 +65,7 @@ export async function sendDueReminders({ now = new Date(), limit = 50 } = {}) {
 /**
  * Warns the lead and the recipient one day before a share link expires. The
  * recipient's signed-in copy survives expiry, so this is about renewing the
- * link for anonymous access rather than about losing the handover.
+ * link rather than about losing the handover.
  */
 export async function sendExpiryReminders({ now = new Date(), limit = 50 } = {}) {
   if (!env.handoverReminderEnabled) return { sent: 0, scanned: 0 };

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   Database,
@@ -62,6 +63,10 @@ const ACTION_META = {
   'handover.item_reviewed': { icon: CheckCircle2, tone: 'blue' },
   'handover.submitted': { icon: Send, tone: 'amber' },
   'handover.approved': { icon: CheckCircle2, tone: 'green' },
+  'handover.approved_with_override': { icon: AlertTriangle, tone: 'amber' },
+  'handover.access_granted': { icon: ShieldCheck, tone: 'blue' },
+  'handover.access_revoked': { icon: ShieldCheck, tone: 'slate' },
+  'evidence.rechecked': { icon: RefreshCw, tone: 'teal' },
   'handover.rejected': { icon: XCircle, tone: 'red' },
   'handover.reopened': { icon: RefreshCw, tone: 'amber' },
   'handover.shared': { icon: Send, tone: 'blue' },

@@ -51,18 +51,4 @@ describe('public status endpoints', () => {
     }
   });
 
-  it('answers demo availability without exposing accounts or secrets', async () => {
-    const response = await request(app).get('/api/demo/status').expect(200);
-
-    expect(response.body).toEqual({ seedEnabled: true, ready: false, available: true });
-    expect(response.body).not.toHaveProperty('users');
-    expect(response.body).not.toHaveProperty('project');
-  });
-
-  it('reports the demo workspace as ready once seeded', async () => {
-    await request(app).post('/api/demo/seed').expect(201);
-
-    const response = await request(app).get('/api/demo/status').expect(200);
-    expect(response.body).toEqual({ seedEnabled: true, ready: true, available: true });
-  });
 });

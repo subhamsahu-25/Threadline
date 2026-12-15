@@ -7,6 +7,7 @@ import { canContribute } from '../services/access/policy.js';
 import {
   answerClarification,
   declineClarification,
+  draftClarification,
   listMyClarifications,
   listProjectClarifications,
 } from '../services/clarifications.js';
@@ -39,6 +40,17 @@ router.get(
     }
     const clarifications = await listMyClarifications({ user: req.user, status });
     return res.json({ clarifications });
+  }),
+);
+
+router.post(
+  '/:id/draft',
+  asyncHandler(async (req, res) => {
+    const result = await draftClarification({
+      clarificationId: req.params.id,
+      actor: req.user,
+    });
+    res.json(result);
   }),
 );
 

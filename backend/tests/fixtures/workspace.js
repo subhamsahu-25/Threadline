@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { env } from '../config/env.js';
-import { logger } from '../lib/logger.js';
+import { env } from '../../src/config/env.js';
+import { logger } from '../../src/lib/logger.js';
 import {
   Claim,
   Clarification,
@@ -11,10 +11,10 @@ import {
   Project,
   Source,
   User,
-} from '../models/index.js';
-import { enqueue, whenIdle } from '../services/queue.js';
-import { hashPassword, issueSession } from '../services/auth.js';
-import { parseFile } from '../services/ingest/parsers.js';
+} from '../../src/models/index.js';
+import { enqueue, whenIdle } from '../../src/services/queue.js';
+import { hashPassword, issueSession } from '../../src/services/auth.js';
+import { parseFile } from '../../src/services/ingest/parsers.js';
 
 export const DEMO_PROJECT_KEY = 'ATLAS';
 
@@ -349,7 +349,7 @@ export async function seedDemo({ reset = true } = {}) {
   await whenIdle({ timeoutMs: 180_000 });
 
   const sources = await Source.find({ _id: { $in: sourceIds } }).lean();
-  const tokens = await Promise.all(
+  const sessions = await Promise.all(
     DEMO_USERS.map((definition) => issueSession(users[definition.key])),
   );
   const result = {
@@ -359,7 +359,7 @@ export async function seedDemo({ reset = true } = {}) {
       name: definition.name,
       email: definition.email,
       role: definition.role,
-      token: tokens[index],
+      token: sessions[index].accessToken,
     })),
     sources: sources.map((source) => ({
       id: String(source._id),

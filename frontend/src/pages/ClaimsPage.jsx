@@ -77,6 +77,7 @@ export default function ClaimsPage() {
   const [state, setState] = useState(searchParams.get('state') || 'all');
   const [source, setSource] = useState(searchParams.get('source') || 'all');
   const [sort, setSort] = useState('newest');
+  const [corroboration, setCorroboration] = useState(searchParams.get('corroboration') || 'all');
   const [unverifiedOnly, setUnverifiedOnly] = useState(searchParams.get('flag') === 'unverified');
   const [evidenceId, setEvidenceId] = useState(null);
 
@@ -86,9 +87,10 @@ export default function ClaimsPage() {
     if (type !== 'all') next.set('type', type);
     if (state !== 'all') next.set('state', state);
     if (source !== 'all') next.set('source', source);
+    if (corroboration !== 'all') next.set('corroboration', corroboration);
     if (unverifiedOnly) next.set('flag', 'unverified');
     setSearchParams(next, { replace: true });
-  }, [query, type, state, source, unverifiedOnly, setSearchParams]);
+  }, [query, type, state, source, corroboration, unverifiedOnly, setSearchParams]);
 
   const claims = useMemo(
     () => [...(data?.claims || []), ...olderClaims],
@@ -127,6 +129,12 @@ export default function ClaimsPage() {
       if (type !== 'all' && claim.type !== type) return false;
       if (state !== 'all' && claim.state !== state) return false;
       if (
+        corroboration !== 'all' &&
+        (claim.corroboration?.grade || 'unsupported') !== corroboration
+      ) {
+        return false;
+      }
+      if (
         source !== 'all' &&
         !(claim.citations || []).some((citation) => citation.sourceName === source)
       ) {
@@ -161,16 +169,22 @@ export default function ClaimsPage() {
       return new Date(b.occurredAt || 0) - new Date(a.occurredAt || 0);
     });
     return result;
-  }, [claims, type, state, source, unverifiedOnly, query, sort]);
+  }, [claims, type, state, source, corroboration, unverifiedOnly, query, sort]);
 
   const activeFilters =
-    Boolean(query.trim()) || type !== 'all' || state !== 'all' || source !== 'all' || unverifiedOnly;
+    Boolean(query.trim()) ||
+    type !== 'all' ||
+    state !== 'all' ||
+    source !== 'all' ||
+    corroboration !== 'all' ||
+    unverifiedOnly;
 
   const clearFilters = () => {
     setQuery('');
     setType('all');
     setState('all');
     setSource('all');
+    setCorroboration('all');
     setUnverifiedOnly(false);
     setSort('newest');
   };
@@ -265,6 +279,18 @@ export default function ClaimsPage() {
                 {name}
               </option>
             ))}
+          </Select>
+          <Select
+            value={corroboration}
+            onChange={(event) => setCorroboration(event.target.value)}
+            aria-label="Filter by corroboration grade"
+            className="w-auto min-w-[150px]"
+          >
+            <option value="all">Any corroboration</option>
+            <option value="unsupported">Unsupported</option>
+            <option value="single">Single source</option>
+            <option value="corroborated">Corroborated</option>
+            <option value="strong">Strong</option>
           </Select>
           <Select
             value={sort}

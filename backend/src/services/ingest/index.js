@@ -65,7 +65,7 @@ async function collectUploadDocuments(source) {
     }
     const parsed = await parseFile({ buffer, filename: file.originalName });
     documents.push({
-      kind: 'upload',
+      kind: file.kind || 'upload',
       title: file.originalName,
       path: file.originalName,
       mime: file.mime || 'text/plain',
@@ -73,7 +73,7 @@ async function collectUploadDocuments(source) {
       rawText: parsed.text,
       parseWarnings: parsed.warnings,
       locator: { path: file.originalName },
-      meta: {},
+      meta: file.meta || {},
     });
   }
   return documents;
@@ -111,7 +111,7 @@ function throwIfAborted(signal) {
 
 async function collectDocuments(source, signal) {
   throwIfAborted(signal);
-  if (source.kind === 'upload') return collectUploadDocuments(source);
+  if (source.kind === 'upload' || source.kind === 'chat') return collectUploadDocuments(source);
   if (source.kind === 'github') {
     // ETags live on the source cursor so an unchanged repository costs a few
     // conditional requests and no re-download.
@@ -699,7 +699,7 @@ async function ingestSourceJob(job) {
     source.parseWarnings = warnings;
     source.lastIngestedAt = new Date();
     const syncFields =
-      source.kind === 'upload'
+      source.kind === 'upload' || source.kind === 'chat'
         ? {}
         : {
             'sync.cursor': source.sync.cursor,
@@ -731,7 +731,7 @@ async function ingestSourceJob(job) {
     // Uploaded originals are not needed after a successful ingest: the text is
     // stored with the document and re-ingest reuses it. This keeps
     // confidential files from lingering on an ephemeral disk.
-    if (source.kind === 'upload') {
+    if (source.kind === 'upload' || source.kind === 'chat') {
       await Promise.all(
         (source.files || []).map((file) =>
           fs.rm(path.join(env.uploadDir, path.basename(file.storedName)), { force: true }).catch(() => {}),

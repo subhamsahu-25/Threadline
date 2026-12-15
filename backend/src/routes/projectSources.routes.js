@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import fs from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { asyncHandler, badRequest, conflict, forbidden, notFound, unprocessable } from '../lib/errors.js';
@@ -17,6 +18,8 @@ import { serializeDocument, serializeSource } from '../services/projectState.js'
 import { allowsExternalAI } from '../services/ai/policy.js';
 import { parseDriveRef } from '../services/ingest/googleDrive.js';
 import { parseRepoRef } from '../services/ingest/github.js';
+import { expandArchive } from '../services/ingest/archives.js';
+import { isZipBuffer } from '../lib/zip.js';
 import { isSyncable } from '../services/ingest/sync.js';
 import { handoverAccess, refreshOutdatedHandovers } from '../services/handover/workflow.js';
 import { purgeSourceContent } from '../services/purge.js';
@@ -131,46 +134,89 @@ router.post(
       });
       if (!parsed.success) throw zodError(parsed.error);
 
-      const source = await Source.create({
-        project: req.project._id,
-        kind: 'upload',
-        name: parsed.data.name || files[0].originalname,
-        externalRef: '',
-        visibility: defaultSourceVisibility({
+      const groups = [];
+      const plainFiles = [];
+      for (const file of files) {
+        const buffer = await fs.readFile(file.path);
+        if (isZipBuffer(buffer)) {
+          const expanded = await expandArchive({
+            buffer,
+            originalName: file.originalname,
+            dir: env.uploadDir,
+          });
+          groups.push(...expanded.groups);
+          await fs.unlink(file.path).catch(() => {});
+        } else {
+          plainFiles.push({
+            originalName: file.originalname,
+            storedName: file.filename,
+            mime: file.mimetype,
+            size: file.size,
+            kind: 'upload',
+            meta: {},
+          });
+        }
+      }
+      if (plainFiles.length > 0) {
+        groups.push({
+          name: parsed.data.name || plainFiles[0].originalName,
           kind: 'upload',
+          warnings: [],
+          files: plainFiles,
+        });
+      }
+      if (groups.length === 0) {
+        throw badRequest('No readable files were found in the upload');
+      }
+
+      const created = [];
+      for (const group of groups) {
+        const singleUpload = groups.length === 1 && group.kind === 'upload';
+        const source = await Source.create({
+          project: req.project._id,
+          kind: group.kind,
+          name: singleUpload && parsed.data.name ? parsed.data.name : group.name,
+          externalRef: '',
+          visibility: defaultSourceVisibility({
+            kind: group.kind,
+            sensitivity: parsed.data.sensitivity,
+            visibility: parsed.data.visibility,
+          }),
           sensitivity: parsed.data.sensitivity,
-          visibility: parsed.data.visibility,
-        }),
-        sensitivity: parsed.data.sensitivity,
-        createdBy: req.user._id,
-        status: 'queued',
-        files: files.map((file) => ({
-          originalName: file.originalname,
-          storedName: file.filename,
-          mime: file.mimetype,
-          size: file.size,
-        })),
-      });
+          createdBy: req.user._id,
+          status: 'queued',
+          parseWarnings: group.warnings || [],
+          files: group.files.map((file) => ({
+            originalName: file.originalName,
+            storedName: file.storedName,
+            mime: file.mime,
+            size: file.size,
+            kind: file.kind,
+            meta: file.meta,
+          })),
+        });
 
-      enqueue('ingest_source', { sourceId: String(source._id) });
-      await recordAudit({
-        projectId: req.project._id,
-        actor: req.user,
-        action: 'source.created',
-        targetType: 'source',
-        targetId: source._id,
-        targetLabel: source.name,
-        meta: {
-          kind: 'upload',
-          files: files.map((file) => file.originalname),
-          visibility: source.visibility,
-          sensitivity: source.sensitivity,
-        },
-        req,
-        critical: true,
-      });
+        enqueue('ingest_source', { sourceId: String(source._id) });
+        await recordAudit({
+          projectId: req.project._id,
+          actor: req.user,
+          action: 'source.created',
+          targetType: 'source',
+          targetId: source._id,
+          targetLabel: source.name,
+          meta: {
+            kind: group.kind,
+            files: group.files.map((file) => file.originalName),
+            visibility: source.visibility,
+            sensitivity: source.sensitivity,
+          },
+          req,
+          critical: true,
+        });
+        created.push(serializeSource(source));
+      }
 
-      res.status(202).json({ source: serializeSource(source) });
+      res.status(202).json({ sources: created, source: created[0] });
     } catch (error) {
       await discardUploads(req.files);
       throw error;

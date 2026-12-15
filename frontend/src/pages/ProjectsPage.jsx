@@ -6,7 +6,6 @@ import {
   CalendarDays,
   FolderPlus,
   Layers,
-  RefreshCw,
   Search,
   Users,
   Waypoints,
@@ -15,7 +14,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useWorkspace } from '../context/WorkspaceContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { api, errorMessage } from '../lib/api.js';
-import { DEMO_PERSONAS, ROLE_LABELS } from '../lib/constants.js';
 import { daysUntil, formatDate, formatIstIso, formatRelative } from '../lib/format.js';
 import { RoleBadge } from '../components/badges.jsx';
 import {
@@ -138,8 +136,6 @@ export default function ProjectsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [demoOpen, setDemoOpen] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
@@ -160,30 +156,6 @@ export default function ProjectsPage() {
     );
   }, [projects, query]);
 
-  const [demoSeedEnabled, setDemoSeedEnabled] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .get('/api/demo/status')
-      .then((data) => {
-        if (active) setDemoSeedEnabled(data?.seedEnabled === true);
-      })
-      .catch(() => {
-        if (active) setDemoSeedEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const canManageDemo = useMemo(
-    () =>
-      demoSeedEnabled &&
-      projects.some((project) => project.role === 'lead' && project.isDemo === true),
-    [demoSeedEnabled, projects],
-  );
-
   const totals = useMemo(() => {
     const people = new Set();
     for (const project of projects) {
@@ -192,21 +164,6 @@ export default function ProjectsPage() {
     const transitions = projects.filter((project) => project.transition?.outgoingName).length;
     return { people: people.size, transitions };
   }, [projects]);
-
-  const resetDemo = async () => {
-    setSeeding(true);
-    setError('');
-    try {
-      await api.post('/api/demo/seed?reset=true');
-      await reloadProjects();
-      setDemoOpen(false);
-      toast.success('Atlas demo workspace rebuilt with fresh synthetic sources.');
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSeeding(false);
-    }
-  };
 
   const createProject = async (event) => {
     event.preventDefault();
@@ -257,16 +214,9 @@ export default function ProjectsPage() {
         title={`Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}, ${user?.name?.split(' ')[0] || 'there'}`}
         description="Each project turns authorized activity into an evidence-linked state of record, then into handovers that people can review and trust."
         actions={
-          <>
-            {canManageDemo && (
-              <Button variant="secondary" icon={RefreshCw} onClick={() => setDemoOpen(true)}>
-                Demo data
-              </Button>
-            )}
-            <Button icon={FolderPlus} onClick={() => setModalOpen(true)}>
-              New project
-            </Button>
-          </>
+          <Button icon={FolderPlus} onClick={() => setModalOpen(true)}>
+            New project
+          </Button>
         }
       >
         <div className="mt-6 grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
@@ -313,16 +263,11 @@ export default function ProjectsPage() {
         <EmptyState
           icon={Layers}
           title="No projects yet"
-          description="Create a project and invite the people who will hand it over. Or load the synthetic Atlas demo to explore the full workflow instantly."
+          description="Create a project and invite the people who will hand it over. Upload sources, review extracted items and share a permission-aware handover."
           action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button icon={FolderPlus} onClick={() => setModalOpen(true)}>
-                Create a project
-              </Button>
-              <Button variant="secondary" icon={RefreshCw} onClick={resetDemo} loading={seeding}>
-                Load Atlas demo
-              </Button>
-            </div>
+            <Button icon={FolderPlus} onClick={() => setModalOpen(true)}>
+              Create a project
+            </Button>
           }
         />
       ) : filtered.length === 0 ? (
@@ -558,55 +503,6 @@ export default function ProjectsPage() {
         </form>
       </Modal>
 
-      <Modal
-        open={demoOpen}
-        onClose={() => {
-          setDemoOpen(false);
-          setError('');
-        }}
-        title="Load the Atlas demo workspace"
-        description="This rebuilds the synthetic ATLAS project from scratch."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setDemoOpen(false)}>
-              Cancel
-            </Button>
-            <Button icon={RefreshCw} loading={seeding} onClick={resetDemo}>
-              Rebuild demo
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3 text-[12.5px] leading-6 text-ink-soft">
-          <p>
-            Six synthetic source documents are ingested, parsed and turned into claims with verbatim
-            evidence. Four demo accounts are created or refreshed:
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {DEMO_PERSONAS.map((persona) => (
-              <div
-                key={persona.email}
-                className="flex items-center gap-2 rounded-lg border border-line bg-slate-50/60 px-2.5 py-2"
-              >
-                <Avatar name={persona.name} size="sm" />
-                <div className="min-w-0">
-                  <p className="text-[11.5px] font-semibold">{persona.name}</p>
-                  <p className="text-[10px] text-ink-muted">{ROLE_LABELS[persona.role]}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-5 text-amber-900">
-            Rebuilding deletes the existing ATLAS demo project and its handovers. Other projects are
-            not touched.
-          </p>
-          {error && (
-            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
-              {error}
-            </p>
-          )}
-        </div>
-      </Modal>
     </div>
   );
 }

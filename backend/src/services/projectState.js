@@ -8,10 +8,15 @@ import {
   claimVisibleTo,
   isIncoming,
   roleOf,
+  sourceAccessLabel,
   sourceVisibleTo,
 } from './access/policy.js';
 import { deriveNextActions } from './reconstruction/nextActions.js';
 import { reconstructState } from './reconstruction/state.js';
+import { authorityLabel, defaultAuthority, rankCitations } from './evidence/authority.js';
+import { gradeCorroboration } from './evidence/grading.js';
+import { buildEvolution } from './evidence/evolution.js';
+import { buildChecklist } from './handover/checklist.js';
 
 export function serializeProject(project, user) {
   const data = project.toObject ? project.toObject() : { ...project };
@@ -56,6 +61,9 @@ export function serializeSource(source) {
     kind: data.kind,
     externalRef: data.externalRef,
     visibility: data.visibility,
+    accessLabel: sourceAccessLabel(data.visibility),
+    authority: Number(data.authority ?? defaultAuthority(data.kind)),
+    authorityLabel: authorityLabel(data.authority ?? defaultAuthority(data.kind)),
     sensitivity: data.sensitivity,
     status: data.status,
     statusMessage: data.statusMessage,
@@ -114,6 +122,7 @@ function citationFor(evidence, sourceById, docById) {
     validation: evidence.validation,
     locator: document?.locator,
     occurredAt: document?.occurredAt,
+    authority: Number(source?.authority ?? defaultAuthority(source?.kind)),
   };
 }
 
@@ -388,12 +397,15 @@ export async function loadVisibleClaimPage({
 }
 
 export function decorateClaim(claim, citationsByClaim) {
+  const citations = rankCitations(citationsByClaim.get(String(claim._id)) || []);
+  const top = citations[0];
   return {
     id: String(claim._id),
     type: claim.type,
     statement: claim.statement,
     context: claim.context || null,
     topic: claim.topic,
+    topicKey: claim.topicKey || '',
     status: claim.status,
     state: claim.state,
     confidence: claim.confidence,
@@ -408,20 +420,24 @@ export function decorateClaim(claim, citationsByClaim) {
     evidenceCount: claim.evidenceCount,
     verifiedEvidenceCount: claim.verifiedEvidenceCount,
     sourceId: String(claim.source),
-    citations: citationsByClaim.get(String(claim._id)) || [],
+    supersededBy: claim.supersededBy ? String(claim.supersededBy) : null,
+    citations,
+    corroboration: gradeCorroboration(citations),
+    authority: top ? { value: top.authority, label: authorityLabel(top.authority) } : null,
   };
 }
 
 export async function buildStateForUser({ project, userId, limit = 12 }) {
-  const { claims, citationsByClaim } = await loadVisibleClaims({ project, userId });
+  const { claims, citationsByClaim, sources } = await loadVisibleClaims({ project, userId });
   const state = reconstructCached({ project, userId, claims });
   const nextActions = deriveNextActions({ state, limit });
 
   const decorated = (list) => list.map((claim) => decorateClaim(claim, citationsByClaim));
   const claimById = new Map(claims.map((claim) => [String(claim._id), claim]));
+  const decoratedClaims = decorated(claims);
 
   return {
-    claims: decorated(claims),
+    claims: decoratedClaims,
     state: {
       phase: state.phase,
       readinessScore: state.readinessScore,
@@ -440,6 +456,8 @@ export async function buildStateForUser({ project, userId, limit = 12 }) {
       openDependencies: decorated(state.openDependencies),
       blockers: decorated(state.blockers),
       stale: decorated(state.stale),
+      checklist: buildChecklist({ state, claims: decoratedClaims, project, sources }),
+      evolution: buildEvolution(claims),
     },
     nextActions,
   };

@@ -120,7 +120,7 @@ export function ColdStartNotice({
             id={titleId}
             className="mt-1.5 font-display text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-white"
           >
-            The demo backend is waking up.
+            The server is waking up.
           </h2>
           <p id={descriptionId} className="mt-2.5 text-[13px] leading-6 text-brand-100/75">
             Threadline&apos;s API runs on Render&apos;s free tier. After a quiet spell the instance
@@ -156,7 +156,7 @@ export function ColdStartNotice({
             {ready ? 'Continue' : "Got it — I'll wait"}
           </button>
           <p className="mt-3 text-center text-[10px] text-brand-200/45">
-            {footnote || 'Shown when the demo has been idle.'}
+            {footnote || 'Shown when the server has been idle.'}
           </p>
         </div>
       </div>

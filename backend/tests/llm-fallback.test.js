@@ -55,6 +55,28 @@ describe('Gemini model fallback', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('retries the fallback model when the primary times out', async () => {
+    env.geminiApiKey = 'test-key';
+    env.geminiModel = 'primary-model';
+    env.geminiFallbackModel = 'fallback-model';
+
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), {
+      name: 'TimeoutError',
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(
+        reply(200, { candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(generateJson(args)).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toContain('primary-model');
+    expect(fetchMock.mock.calls[1][0]).toContain('fallback-model');
+  });
+
   it('does not retry on client errors', async () => {
     env.geminiApiKey = 'test-key';
     env.geminiModel = 'primary-model';

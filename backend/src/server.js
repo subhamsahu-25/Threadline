@@ -13,7 +13,6 @@ import {
   recoverDurableJobs,
   setJobHandler,
 } from './services/queue.js';
-import { reconcileDemoWorkspace } from './demo/seed.js';
 
 // `app.js` also registers the handler; setting it again here would allow a
 // second registration to silently replace the first.
@@ -39,18 +38,6 @@ try {
   if (durable > 0) logger.info({ recovered: durable }, 'Re-queued durable background jobs');
 } catch (error) {
   logger.warn({ err: error }, 'Could not recover queued background jobs');
-}
-
-try {
-  const repaired = await reconcileDemoWorkspace();
-  if (repaired) {
-    logger.info(
-      { project: repaired.project.id },
-      'Reconciled the demo workspace with the current demo personas',
-    );
-  }
-} catch (error) {
-  logger.warn({ err: error }, 'Could not reconcile the demo workspace');
 }
 
 const stopSync = startSyncScheduler();

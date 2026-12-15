@@ -48,6 +48,9 @@ export default {
       borderRadius: {
         card: '12px',
       },
+      gridTemplateColumns: {
+        20: 'repeat(20, minmax(0, 1fr))',
+      },
       keyframes: {
         'fade-up': {
           from: { opacity: '0', transform: 'translateY(6px)' },

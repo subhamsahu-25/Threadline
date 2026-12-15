@@ -322,6 +322,31 @@ async function collectIssues(fullName, { cache } = {}) {
         meta: { number: issue.number, state: issue.state, connectorItems: [connectorItem] },
       }),
     );
+
+    for (const comment of comments.slice(0, 20)) {
+      const body = String(comment.body || '').trim();
+      if (!body) continue;
+      const commentId = comment.id ? String(comment.id) : '';
+      docs.push(
+        doc({
+          kind: 'github_comment',
+          title: `Comment on #${issue.number} by ${comment.user?.login || 'unknown'}`,
+          rawText: body,
+          author: comment.user?.login,
+          occurredAt: comment.created_at,
+          url:
+            comment.html_url ||
+            `${issue.html_url}#issuecomment-${commentId}`,
+          meta: {
+            number: issue.number,
+            issueNumber: issue.number,
+            issueTitle: issue.title,
+            commentId,
+            connectorItems: [],
+          },
+        }),
+      );
+    }
   }
 
   return { notModified: false, documents: docs };
@@ -386,12 +411,29 @@ async function collectCommits(fullName, { cache } = {}) {
   if (!Array.isArray(commits) || commits.length === 0) return { notModified: false, document: null };
 
   const lines = ['# Recent commits', ''];
+  const commitDocs = [];
   for (const entry of commits) {
     const message = String(entry.commit?.message || '').split('\n')[0];
     lines.push(
       `- ${(entry.sha || '').slice(0, 7)} ${(entry.commit?.author?.date || '').slice(0, 10)} ${
         entry.author?.login || entry.commit?.author?.name || 'unknown'
       }: ${truncate(message, 200)}`,
+    );
+    commitDocs.push(
+      doc({
+        kind: 'github_commit',
+        title: `Commit ${(entry.sha || '').slice(0, 7)}: ${truncate(message, 120)}`,
+        rawText: String(entry.commit?.message || ''),
+        author: entry.author?.login || entry.commit?.author?.name || null,
+        occurredAt: entry.commit?.author?.date,
+        url: `https://github.com/${fullName}/commit/${entry.sha}`,
+        meta: {
+          sha: entry.sha,
+          authorEmail: entry.commit?.author?.email || null,
+          authorName: entry.commit?.author?.name || null,
+          connectorItems: [],
+        },
+      }),
     );
   }
   return {
@@ -405,6 +447,7 @@ async function collectCommits(fullName, { cache } = {}) {
       warnings:
         commits.length >= 30 ? ['Only the latest 30 commits were ingested'] : [],
     }),
+    documents: commitDocs,
   };
 }
 
@@ -496,8 +539,9 @@ export async function collectGithubDocuments(ref, { cache = null, loadPrevious =
     const commits = await collectCommits(fullName, { cache });
     if (commits.notModified) {
       documents.push(...(await previous(['github_commits'])));
-    } else if (commits.document) {
-      documents.push(commits.document);
+    } else {
+      if (commits.document) documents.push(commits.document);
+      if (commits.documents) documents.push(...commits.documents);
     }
   } catch (error) {
     if (error.status === 429) throw error;

@@ -68,7 +68,9 @@ export default function VerifyEmailPage() {
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
       <main className="w-full max-w-[500px] rounded-2xl border border-line bg-white p-6 shadow-card">
         <div className="flex items-center gap-3">
-          <BrandMark className="h-10 w-10" />
+          <Link to="/" aria-label="Threadline home">
+            <BrandMark className="h-10 w-10" />
+          </Link>
           <div>
             <p className="font-display text-[17px] font-semibold leading-5">Threadline</p>
             <p className="text-[10.5px] font-medium uppercase tracking-[0.18em] text-ink-faint">
@@ -99,8 +101,11 @@ export default function VerifyEmailPage() {
                 ? `Your address is confirmed, ${user.name}. A project lead can now add you to a workspace.`
                 : 'Your address is confirmed. Sign in and a project lead can add you to a workspace.'}
             </p>
-            <Button className="mt-5" onClick={() => navigate('/')}>
-              Continue to the workspace
+            <Button
+              className="mt-5"
+              onClick={() => navigate(user ? '/app' : '/login')}
+            >
+              {user ? 'Continue to the workspace' : 'Continue to sign in'}
             </Button>
           </div>
         )}
@@ -153,6 +158,10 @@ export default function VerifyEmailPage() {
         <p className="mt-8 border-t border-line pt-4 text-[11.5px] text-ink-faint">
           <Link to="/login" className="font-semibold text-brand-700 hover:text-brand-900">
             Back to sign in
+          </Link>
+          <span className="mx-2">·</span>
+          <Link to="/" className="font-semibold text-brand-700 hover:text-brand-900">
+            Home
           </Link>
         </p>
       </main>

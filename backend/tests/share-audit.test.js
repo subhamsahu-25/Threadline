@@ -9,6 +9,7 @@ describe('public share-link audit trail', () => {
   let projectId;
   let recipientId;
   let leadToken;
+  let recipientToken;
 
   beforeEach(async () => {
     await startDb();
@@ -16,6 +17,7 @@ describe('public share-link audit trail', () => {
     projectId = seeded.project.id;
     recipientId = seeded.users.find((user) => user.email === INCOMING).id;
     leadToken = tokenOf(seeded, LEAD);
+    recipientToken = tokenOf(seeded, INCOMING);
   });
 
   afterAll(async () => {
@@ -50,22 +52,36 @@ describe('public share-link audit trail', () => {
     };
   }
 
-  it('opens a demo share link for an anonymous visitor and records an anonymous view once per hour', async () => {
+  it('refuses anonymous opens and records a signed recipient view once per hour', async () => {
     const { handover, token } = await createSharedHandover();
 
-    const first = await request(app).get(`/api/handovers/shared/${token}`).expect(200);
-    expect(first.body.publicPreview).toBe(true);
+    await request(app).get(`/api/handovers/shared/${token}`).expect(403);
+
+    const first = await request(app)
+      .get(`/api/handovers/shared/${token}`)
+      .set(auth(recipientToken))
+      .expect(200);
+    expect(first.body.publicPreview).toBeUndefined();
     expect(first.body.viewer).toBe('recipient');
 
-    const second = await request(app).get(`/api/handovers/shared/${token}`).expect(200);
-    expect(second.body.publicPreview).toBe(true);
+    const second = await request(app)
+      .get(`/api/handovers/shared/${token}`)
+      .set(auth(recipientToken))
+      .expect(200);
+    expect(second.body.viewer).toBe('recipient');
 
     // Reads alone never touch the counter; the page records the open explicitly.
     let stored = await Handover.findById(handover.id).lean();
     expect(stored.shareOpenCount).toBe(0);
 
-    await request(app).post(`/api/handovers/shared/${token}/opened`).expect(200);
-    await request(app).post(`/api/handovers/shared/${token}/opened`).expect(200);
+    await request(app)
+      .post(`/api/handovers/shared/${token}/opened`)
+      .set(auth(recipientToken))
+      .expect(200);
+    await request(app)
+      .post(`/api/handovers/shared/${token}/opened`)
+      .set(auth(recipientToken))
+      .expect(200);
     stored = await Handover.findById(handover.id).lean();
     expect(stored.shareOpenCount).toBe(2);
 
@@ -74,16 +90,20 @@ describe('public share-link audit trail', () => {
       targetId: stored._id,
     }).lean();
     expect(views).toHaveLength(1);
-    expect(views[0].actor).toBeFalsy();
-    expect(views[0].actorName).toBe('Anonymous share-link visitor');
-    expect(views[0].meta.anonymous).toBe(true);
+    expect(views[0].actor).toBeTruthy();
+    expect(views[0].actorName).toBe('Ananya Rao');
   });
 
-  it('attributes an anonymous acknowledgement to an anonymous actor', async () => {
+  it('attributes a signed-in acknowledgement to the recipient', async () => {
     const { handover, token } = await createSharedHandover();
 
-    const ack = await request(app).post(`/api/handovers/shared/${token}/acknowledge`).expect(200);
-    expect(ack.body.publicPreview).toBe(true);
+    await request(app).post(`/api/handovers/shared/${token}/acknowledge`).expect(403);
+
+    const ack = await request(app)
+      .post(`/api/handovers/shared/${token}/acknowledge`)
+      .set(auth(recipientToken))
+      .expect(200);
+    expect(ack.body.publicPreview).toBeUndefined();
     expect(ack.body.handover.status).toBe('acknowledged');
 
     const audits = await AuditEvent.find({
@@ -91,10 +111,9 @@ describe('public share-link audit trail', () => {
       targetId: handover.id,
     }).lean();
     expect(audits).toHaveLength(1);
-    expect(audits[0].actor).toBeFalsy();
-    expect(audits[0].actorName).toBe('Anonymous share-link visitor');
-    expect(audits[0].meta.anonymous).toBe(true);
-    expect(audits[0].meta.channel).toBe('public_share_link');
+    expect(audits[0].actor).toBeTruthy();
+    expect(audits[0].actorName).toBe('Ananya Rao');
+    expect(audits[0].meta.channel).toBe('share_link');
   });
 
   it('folds repeated permission rechecks into one hourly audit row', async () => {
@@ -103,8 +122,14 @@ describe('public share-link audit trail', () => {
     expect(item).toBeTruthy();
     await Claim.updateOne({ _id: item.claimId }, { $set: { status: 'superseded' } });
 
-    await request(app).get(`/api/handovers/shared/${token}`).expect(200);
-    await request(app).get(`/api/handovers/shared/${token}`).expect(200);
+    await request(app)
+      .get(`/api/handovers/shared/${token}`)
+      .set(auth(recipientToken))
+      .expect(200);
+    await request(app)
+      .get(`/api/handovers/shared/${token}`)
+      .set(auth(recipientToken))
+      .expect(200);
 
     const checks = await AuditEvent.find({
       action: 'handover.permissions_rechecked',

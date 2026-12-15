@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   BadgeCheck,
   CheckCircle2,
   CircleHelp,
   MessageSquareText,
+  Mic,
+  MicOff,
   Send,
   Sparkles,
   UserRoundX,
+  Wand2,
 } from 'lucide-react';
 import { api, errorMessage } from '../lib/api.js';
 import { useProject } from './ProjectLayout.jsx';
@@ -42,6 +45,12 @@ const STATUS_TONE = {
   closed: 'slate',
 };
 
+const PRIORITY_TONE = {
+  P1: 'red',
+  P2: 'amber',
+  P3: 'slate',
+};
+
 function kindLabel(kind) {
   return KIND_LABEL[kind] || kind;
 }
@@ -50,7 +59,81 @@ function AnswerForm({ clarification, onAnswered }) {
   const toast = useToast();
   const [answer, setAnswer] = useState('');
   const [saving, setSaving] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [dictationSupported, setDictationSupported] = useState(false);
+  const [dictationError, setDictationError] = useState('');
+  const recognitionRef = useRef(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    setDictationSupported(Boolean(Recognition));
+    return () => {
+      recognitionRef.current?.stop?.();
+    };
+  }, []);
+
+  const toggleDictation = () => {
+    setDictationError('');
+    if (listening) {
+      recognitionRef.current?.stop?.();
+      setListening(false);
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      setDictationError('This browser does not support speech dictation.');
+      return;
+    }
+    try {
+      const recognition = new Recognition();
+      recognition.lang = 'en-IN';
+      recognition.interimResults = false;
+      recognition.continuous = false;
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results || [])
+          .map((result) => result[0]?.transcript || '')
+          .join(' ')
+          .trim();
+        if (transcript) {
+          setAnswer((current) => (current ? `${current} ${transcript}` : transcript));
+        }
+      };
+      recognition.onerror = (event) => {
+        setDictationError(`Dictation stopped: ${event.error || 'unknown error'}`);
+        setListening(false);
+      };
+      recognition.onend = () => setListening(false);
+      recognitionRef.current = recognition;
+      recognition.start();
+      setListening(true);
+    } catch (err) {
+      setDictationError('Dictation could not start in this browser.');
+      setListening(false);
+    }
+  };
+
+  const draftAnswer = async () => {
+    if (drafting) return;
+    setDrafting(true);
+    setError('');
+    try {
+      const response = await api.post(`/api/clarifications/${clarification.id}/draft`, {});
+      if (response.draft) {
+        setAnswer(response.draft);
+        toast.info(
+          response.source === 'ai'
+            ? 'AI draft inserted. Edit it before sending.'
+            : 'Starter draft inserted. Edit it before sending.',
+        );
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setDrafting(false);
+    }
+  };
 
   const submit = async () => {
     if (!answer.trim() || saving) return;
@@ -135,11 +218,40 @@ function AnswerForm({ clarification, onAnswered }) {
         <Button size="sm" icon={Send} loading={saving} disabled={!answer.trim()} onClick={submit}>
           Submit answer
         </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={Wand2}
+          loading={drafting}
+          disabled={saving}
+          onClick={draftAnswer}
+        >
+          Draft answer
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={listening ? MicOff : Mic}
+          disabled={saving || !dictationSupported}
+          title={
+            dictationSupported
+              ? 'Dictate the answer with your voice'
+              : 'Speech dictation needs Chrome, Edge or Safari'
+          }
+          onClick={toggleDictation}
+        >
+          {listening ? 'Stop dictation' : dictationSupported ? 'Dictate' : 'Dictation unavailable'}
+        </Button>
         <span className="text-[10px] text-ink-muted">
           Stored as person-confirmed evidence, labelled as such and excluded from quote-accuracy
           metrics.
         </span>
       </div>
+      {dictationError && (
+        <p role="alert" className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+          {dictationError}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">
           {error}
@@ -266,6 +378,34 @@ export default function QuestionsPage() {
   const candidateList = candidates.data?.candidates || [];
   const askable = candidateList.filter((candidate) => candidate.askable);
   const stillAsky = askable.filter((candidate) => !candidate.clarificationId);
+  const p1StillAsky = stillAsky.filter(
+    (candidate) => candidate.priority === 'P1' && candidate.claimId,
+  );
+
+  const askAllP1 = async () => {
+    if (p1StillAsky.length === 0 || busy) return;
+    setBusy('p1');
+    try {
+      const response = await api.post(`/api/projects/${projectId}/clarifications`, {
+        claimIds: [...new Set(p1StillAsky.map((candidate) => candidate.claimId))],
+      });
+      const created = response.clarifications?.length || 0;
+      const skipped = response.skipped?.length || 0;
+      toast.success(
+        created === 0
+          ? 'Nothing new to ask — every P1 gap is already covered.'
+          : `${pluralize(created, 'P1 question')} sent to ${response.outgoing?.name || 'the departing member'}${
+              skipped ? `; ${skipped} skipped` : ''
+            }.`,
+      );
+      await reloadAll();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const openCount = team.data.filter((entry) => entry.status === 'open').length;
   const answeredCount = team.data.filter((entry) => entry.status === 'answered').length;
   const declinedCount = team.data.filter((entry) => entry.status === 'declined').length;
@@ -280,14 +420,26 @@ export default function QuestionsPage() {
         description="Ask the departing member what the sources never recorded. Their answers become person-confirmed evidence — labelled as such, never blended into extracted facts."
         actions={
           canAsk && stillAsky.length > 0 ? (
-            <Button
-              icon={MessageSquareText}
-              loading={busy === 'all'}
-              disabled={Boolean(busy)}
-              onClick={() => ask(null, true)}
-            >
-              Ask all open gaps ({stillAsky.length})
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {p1StillAsky.length > 0 && (
+                <Button
+                  variant="secondary"
+                  loading={busy === 'p1'}
+                  disabled={Boolean(busy)}
+                  onClick={askAllP1}
+                >
+                  Ask all P1 ({p1StillAsky.length})
+                </Button>
+              )}
+              <Button
+                icon={MessageSquareText}
+                loading={busy === 'all'}
+                disabled={Boolean(busy)}
+                onClick={() => ask(null, true)}
+              >
+                Ask all open gaps ({stillAsky.length})
+              </Button>
+            </div>
           ) : null
         }
       />
@@ -391,9 +543,27 @@ export default function QuestionsPage() {
                     return (
                       <Card key={candidate.id} className="p-4">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {candidate.priority && (
+                            <Badge
+                              tone={PRIORITY_TONE[candidate.priority] || 'slate'}
+                              title={`Risk score ${candidate.riskScore}${
+                                candidate.riskReasons?.length
+                                  ? `: ${candidate.riskReasons.join(', ')}`
+                                  : ''
+                              }`}
+                            >
+                              {candidate.priority} · risk {candidate.riskScore}
+                            </Badge>
+                          )}
                           <Badge tone={candidate.kind === 'conflict' ? 'red' : 'violet'}>
                             {kindLabel(candidate.kind)}
                           </Badge>
+                          {candidate.dependentCount > 0 && (
+                            <Badge tone="slate">
+                              blocks {candidate.dependentCount} item
+                              {candidate.dependentCount === 1 ? '' : 's'}
+                            </Badge>
+                          )}
                           {candidate.claim?.type && <TypeBadge type={candidate.claim.type} />}
                           {asked && <Badge tone="green">Asked</Badge>}
                           {!candidate.askable && (

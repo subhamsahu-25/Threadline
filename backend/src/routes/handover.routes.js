@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { AppError, asyncHandler, badRequest, forbidden, notFound } from '../lib/errors.js';
 import { redactText } from '../lib/redaction.js';
@@ -25,10 +24,12 @@ import {
   buildRecipientView,
   buildReviewerView,
   compareHandover,
+  grantRecipientAccess,
   handoverAccess,
   hashShareToken,
   listVersions,
   loadSourceMap,
+  recipientPreviewSources,
   regenerateHandover,
   rejectHandover,
   reopenHandover,
@@ -45,6 +46,8 @@ import {
 import {
   bulkReviewSchema,
   createHandoverSchema,
+  approveHandoverSchema,
+  grantRecipientAccessSchema,
   handoverFeedbackSchema,
   listHandoversQuerySchema,
   listVersionsQuerySchema,
@@ -112,44 +115,36 @@ async function createFeedbackRecord({ handover, project, recipient, body, req, v
     claimId = item.claimId;
   }
 
-  // A share link can be opened without signing in. The link still names a
-  // recipient for access checks, but an anonymous visitor must never be
-  // recorded as that person.
-  const anonymous = !viewer;
   const record = await HandoverFeedback.create({
     project: project._id,
     handover: handover._id,
     claimId,
     author: recipient._id,
-    authorSnapshot: anonymous
-      ? { name: 'Anonymous demo visitor', role: 'visitor' }
-      : {
-          name: recipient.name,
-          role: roleOf(project, recipient._id) || 'member',
-        },
+    authorSnapshot: {
+      name: recipient.name,
+      role: roleOf(project, recipient._id) || 'member',
+    },
     message: redactText(body.message).text,
   });
 
   await recordAudit({
     projectId: project._id,
-    actor: viewer || null,
+    actor: viewer,
     action: 'handover.feedback_received',
     targetType: 'handover',
     targetId: handover._id,
     targetLabel: `Handover v${handover.version}`,
-    meta: { claimId: claimId ? String(claimId) : null, anonymous },
+    meta: { claimId: claimId ? String(claimId) : null },
     req,
   });
 
-  // notify() keeps one row per handover and recipient, so repeated notes do
-  // not stack up in the bell.
   await notify({
     project,
     recipients: [handover.createdBy, ...leadIds(project)],
     type: 'handover.feedback',
     entityType: 'handover',
     entityId: handover._id,
-    actor: viewer || null,
+    actor: viewer,
   });
 
   return record;
@@ -358,41 +353,6 @@ router.post(
  */
 export const sharedHandoverRouter = Router();
 
-/**
- * Anonymous visitors can post feedback on a shared link, so the write is
- * capped per link (one visitor cannot flood it) and per address (one client
- * cannot flood many links). Signed-in recipients are not anonymous abuse and
- * are exempt.
- */
-function sharedFeedbackLimitHandler(_req, res) {
-  res.status(429).json({
-    error: {
-      code: 'too_many_posts',
-      message: 'Too many anonymous feedback posts on this link. Try again later.',
-    },
-  });
-}
-
-const sharedFeedbackLinkLimiter = rateLimit({
-  windowMs: 60 * 60_000,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  skip: (req) => Boolean(req.user),
-  keyGenerator: (req) => `link:${req.params.token || req.ip}`,
-  handler: sharedFeedbackLimitHandler,
-});
-
-const sharedFeedbackIpLimiter = rateLimit({
-  windowMs: 60 * 60_000,
-  limit: 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  skip: (req) => Boolean(req.user),
-  keyGenerator: (req) => `ip:${req.ip}`,
-  handler: sharedFeedbackLimitHandler,
-});
-
 async function loadSharedHandover(token, viewer) {
   const handover = await Handover.findOne({ shareTokenHash: hashShareToken(token) });
   if (!handover) throw notFound('This share link is not valid');
@@ -411,33 +371,21 @@ async function loadSharedHandover(token, viewer) {
     throw forbidden('The recipient is no longer a member of this project');
   }
 
-  // Demo links are advertised as public previews. A visitor who happens to be
-  // signed in as somebody else still sees the preview instead of an error.
-  // Only data seeded as a demo workspace (isDemo) is ever exposed this way;
-  // real projects have no demo marker.
-  const demoPreview = Boolean(project.isDemo);
-  let publicPreview = false;
-  if (viewer) {
-    if (String(handover.recipient) !== String(viewer._id)) {
-      if (!demoPreview) {
-        throw forbidden('This share link belongs to a different recipient');
-      }
-      publicPreview = true;
-    }
-  } else if (demoPreview) {
-    publicPreview = true;
-  } else {
+  if (!viewer) {
     throw forbidden('This share link opens only for the named recipient. Sign in to continue.');
   }
+  if (String(handover.recipient) !== String(viewer._id)) {
+    throw forbidden('This share link belongs to a different recipient');
+  }
 
-  return { handover, project, recipient, publicPreview };
+  return { handover, project, recipient };
 }
 
 sharedHandoverRouter.get(
   '/:token',
   authenticateIfPresent,
   asyncHandler(async (req, res) => {
-    const { handover, project, recipient, publicPreview } = await loadSharedHandover(
+    const { handover, project, recipient } = await loadSharedHandover(
       req.params.token,
       req.user,
     );
@@ -447,13 +395,12 @@ sharedHandoverRouter.get(
       project,
       user: recipient,
       req,
-      auditActor: req.user || null,
+      auditActor: req.user,
     });
     res.json({
       handover: view,
       viewer: 'recipient',
       recipientName: recipient.name,
-      publicPreview,
     });
   }),
 );
@@ -497,7 +444,7 @@ sharedHandoverRouter.get(
       project,
       user: recipient,
       req,
-      auditActor: req.user || null,
+      auditActor: req.user,
     });
     await sendPdf(res, {
       view,
@@ -511,11 +458,9 @@ sharedHandoverRouter.get(
 sharedHandoverRouter.post(
   '/:token/feedback',
   authenticateIfPresent,
-  sharedFeedbackLinkLimiter,
-  sharedFeedbackIpLimiter,
   validate({ body: handoverFeedbackSchema }),
   asyncHandler(async (req, res) => {
-    const { handover, project, recipient, publicPreview } = await loadSharedHandover(
+    const { handover, project, recipient } = await loadSharedHandover(
       req.params.token,
       req.user,
     );
@@ -525,9 +470,7 @@ sharedHandoverRouter.post(
       recipient,
       body: req.body,
       req,
-      // A signed-in visitor on somebody else's demo link is still a public
-      // preview viewer; do not sign the note with the recipient's name.
-      viewer: publicPreview ? null : req.user || null,
+      viewer: req.user,
     });
     res.status(201).json({ feedback: serializeFeedback(record) });
   }),
@@ -537,7 +480,7 @@ sharedHandoverRouter.post(
   '/:token/acknowledge',
   authenticateIfPresent,
   asyncHandler(async (req, res) => {
-    const { handover, project, recipient, publicPreview } = await loadSharedHandover(
+    const { handover, project, recipient } = await loadSharedHandover(
       req.params.token,
       req.user,
     );
@@ -546,21 +489,20 @@ sharedHandoverRouter.post(
       project,
       actor: recipient,
       req,
-      channel: req.user ? 'share_link' : 'public_share_link',
-      auditActor: req.user || null,
+      channel: 'share_link',
+      auditActor: req.user,
     });
     const view = await buildRecipientView({
       handover,
       project,
       user: recipient,
       req,
-      auditActor: req.user || null,
+      auditActor: req.user,
     });
     res.json({
       handover: view,
       viewer: 'recipient',
       recipientName: recipient.name,
-      publicPreview,
     });
   }),
 );
@@ -765,7 +707,7 @@ router.post(
 
 router.post(
   '/:id/approve',
-  validate({ body: optionalNoteSchema }),
+  validate({ body: approveHandoverSchema }),
   asyncHandler(async (req, res) => {
     const { handover, project } = await loadContext(req.params.id, req.user);
     await approveHandover({
@@ -773,9 +715,38 @@ router.post(
       project,
       actor: req.user,
       note: req.body.note,
+      override: req.body.override === true,
+      overrideReason: req.body.overrideReason,
       req,
     });
     res.json({ handover: await buildReviewerView({ handover, project, user: req.user }) });
+  }),
+);
+
+router.get(
+  '/:id/recipient-preview',
+  asyncHandler(async (req, res) => {
+    const { handover, project } = await loadContext(req.params.id, req.user);
+    assertAuthorOrLead(handover, project, req.user, 'preview');
+    res.json({ preview: await recipientPreviewSources({ handover, project }) });
+  }),
+);
+
+router.post(
+  '/:id/grant-recipient-access',
+  validate({ body: grantRecipientAccessSchema }),
+  asyncHandler(async (req, res) => {
+    const { handover, project } = await loadContext(req.params.id, req.user);
+    assertAuthorOrLead(handover, project, req.user, 'grant access for');
+    res.json(
+      await grantRecipientAccess({
+        handover,
+        project,
+        actor: req.user,
+        enabled: req.body.enabled,
+        req,
+      }),
+    );
   }),
 );
 

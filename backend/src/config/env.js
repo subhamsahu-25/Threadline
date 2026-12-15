@@ -28,25 +28,22 @@ const DEV_JWT_SECRET = 'dev-only-insecure-secret-change-me';
 const nodeEnv = process.env.NODE_ENV || 'development';
 const productionEnv = nodeEnv === 'production';
 
-// Public demo seeding is opt-in. A production deployment needs DEMO_MODE=true
-// explicitly; ALLOW_DEMO_SEED alone can never switch it on there.
-const demoMode = bool('DEMO_MODE', false);
-
 export const env = {
   nodeEnv,
   port: int('PORT', 4000),
   mongoUri: process.env.MONGODB_URI || '',
   dbName: process.env.DB_NAME || '',
   jwtSecret: process.env.JWT_SECRET || DEV_JWT_SECRET,
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
+  accessTokenTtl: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+  refreshTokenTtlDays: Math.max(1, int('REFRESH_TOKEN_TTL_DAYS', 30)),
   corsOrigins: list('CORS_ORIGINS'),
   // The browser address used in emailed links. Falls back to the first
   // allowed origin so a single-origin deployment needs no extra setting.
   publicAppUrl: (process.env.PUBLIC_APP_URL || list('CORS_ORIGINS')[0] || 'http://localhost:5173').replace(/\/+$/, ''),
   emailVerificationTtlHours: Math.max(1, int('EMAIL_VERIFICATION_TTL_HOURS', 48)),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
-  geminiFallbackModel: process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  geminiFallbackModel: process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite',
   githubToken: process.env.GITHUB_TOKEN || '',
   githubAllowedRepos: list('GITHUB_ALLOWED_REPOS').map((ref) => ref.toLowerCase()),
   googleDriveToken: process.env.GOOGLE_DRIVE_ACCESS_TOKEN || '',
@@ -114,13 +111,6 @@ export const env = {
   // Dates shown to people (PDF, export CSV, activity text) are rendered in
   // the project's home timezone. Deployments elsewhere override it.
   displayTimeZone: (process.env.DISPLAY_TIME_ZONE || 'Asia/Kolkata').trim(),
-  // The demo workspace is opt-in. In production only DEMO_MODE=true enables
-  // it; elsewhere ALLOW_DEMO_SEED must also be set explicitly.
-  allowDemoSeed: demoMode || (!productionEnv && bool('ALLOW_DEMO_SEED', false)),
-  // Persona sign-in, demo reset and public preview links are a demo product
-  // surface, not a production feature. Wiring mounts those routes only when
-  // this is true.
-  demoMode,
   // Connector sources are capped so one project cannot exhaust the shared
   // provider token's quota or fill the database with external copies.
   maxConnectorSources: Math.max(1, int('MAX_CONNECTOR_SOURCES', 10)),
@@ -128,7 +118,7 @@ export const env = {
   // defaults to invite-only unless the operator opts in explicitly.
   registrationMode: ['open', 'invite', 'closed'].includes(process.env.REGISTRATION_MODE)
     ? process.env.REGISTRATION_MODE
-    : productionEnv && !demoMode
+    : productionEnv
       ? 'invite'
       : 'open',
   registrationInviteCodes: list('REGISTRATION_INVITE_CODES'),

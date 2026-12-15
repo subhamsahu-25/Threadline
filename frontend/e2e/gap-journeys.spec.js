@@ -1,31 +1,16 @@
 import fs from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import {
+  USERS,
+  ensureWorkspace,
+  enterAsLead,
+  loginViaForm,
+  openAtlas,
+} from './support/workspace.js';
 
-/**
- * Journeys the Round 3 review asked to cover beyond the original five tests:
- * uploading a source through the real file picker and watching it ingest,
- * changing a member's role and finding the governance record, and the mobile
- * menu behaving as a real focus-trapped dialog.
- */
 test.describe.configure({ mode: 'serial' });
 
-async function enterAsLead(page, request) {
-  const seeded = await request.post('/api/demo/seed');
-  expect(seeded.ok()).toBeTruthy();
-  await page.goto('/');
-  await page
-    .getByRole('button', { name: /Enter the Atlas workspace as Subham Sahu/i })
-    .click();
-  await page
-    .locator('#main')
-    .getByRole('link', { name: /Project Atlas - Billing Service Migration/i })
-    .click();
-}
-
-test('a lead uploads a markdown file and watches it become readable', async ({ page, request }) => {
-  await enterAsLead(page, request);
-  await page.getByRole('link', { name: 'Sources', exact: true }).first().click();
-
+async function addBillingRunbook(page) {
   await page.getByRole('button', { name: 'Add source' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a source' });
   await dialog.locator('input[type="file"]').setInputFiles({
@@ -43,6 +28,13 @@ test('a lead uploads a markdown file and watches it become readable', async ({ p
   });
   await expect(dialog.getByText('billing-runbook.md')).toBeVisible();
   await dialog.getByRole('button', { name: 'Queue ingestion' }).click();
+}
+
+test('a lead uploads a markdown file and watches it become readable', async ({ page, request }) => {
+  await enterAsLead(page, request);
+  await page.getByRole('link', { name: 'Sources', exact: true }).first().click();
+
+  await addBillingRunbook(page);
 
   const card = page
     .locator('div.rounded-card', {
@@ -55,7 +47,9 @@ test('a lead uploads a markdown file and watches it become readable', async ({ p
 });
 
 test('a role change reaches the audit log and its CSV export', async ({ page, request }) => {
-  await enterAsLead(page, request);
+  await ensureWorkspace(request);
+  await loginViaForm(page, USERS.lead.email);
+  await openAtlas(page);
   await page.getByRole('link', { name: 'People', exact: true }).click();
 
   const roleSelect = page.getByLabel('Change role for Rohan Mehta');

@@ -55,6 +55,13 @@ export function CitationList({ citations = [], onEvidence, className = '' }) {
   );
 }
 
+const CORROBORATION_TONES = {
+  unsupported: 'red',
+  single: 'amber',
+  corroborated: 'blue',
+  strong: 'green',
+};
+
 export default function ClaimCard({
   claim,
   onEvidence,
@@ -79,6 +86,22 @@ export default function ClaimCard({
         <Badge tone={certainty.tone} title={certainty.title}>
           {certainty.label}
         </Badge>
+        {claim.corroboration && (
+          <Badge
+            tone={CORROBORATION_TONES[claim.corroboration.grade] || 'slate'}
+            title={`${claim.corroboration.sourceCount} independent source(s), ${claim.corroboration.verifiedCount} verified citation(s)`}
+          >
+            {claim.corroboration.grade}
+          </Badge>
+        )}
+        {claim.authority && (
+          <Badge
+            tone="navy"
+            title={`Top citation authority ${claim.authority.value}/100`}
+          >
+            {claim.authority.label} evidence
+          </Badge>
+        )}
         {claim.status === 'blocked' && (
           <Badge tone="orange" title="This item is recorded as blocked.">
             Blocked

@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Project } from '../src/models/index.js';
 import {
   auth,
   idOf,
@@ -369,39 +368,8 @@ describe('review and handover workflow', () => {
     return { handover, shareToken: shared.body.sharePath.split('/').pop() };
   }
 
-  it('opens a demo share link without sign-in and records the channel', async () => {
+  it('requires sign-in for a share link and records the recipient channel', async () => {
     const { shareToken } = await createShared();
-
-    const anonymous = await request(app)
-      .get(`/api/handovers/shared/${shareToken}`)
-      .expect(200);
-    expect(anonymous.body.publicPreview).toBe(true);
-    expect(anonymous.body.recipientName).toBe('Ananya Rao');
-    expect(anonymous.body.handover.items.length).toBeGreaterThan(0);
-
-    const acknowledged = await request(app)
-      .post(`/api/handovers/shared/${shareToken}/acknowledge`)
-      .expect(200);
-    expect(acknowledged.body.publicPreview).toBe(true);
-    expect(acknowledged.body.handover.status).toBe('acknowledged');
-
-    const audit = await request(app)
-      .get(`/api/projects/${projectId}/audit`)
-      .set(auth(leadToken))
-      .expect(200);
-    const event = audit.body.events.find(
-      (entry) => entry.action === 'handover.acknowledged',
-    );
-    expect(event.meta.channel).toBe('public_share_link');
-    expect(event.meta.shownItems).toBeGreaterThan(0);
-  });
-
-  it('keeps share links private outside the demo workspace', async () => {
-    const { shareToken } = await createShared();
-    await Project.updateOne(
-      { _id: projectId },
-      { $set: { key: 'PRIVATE', isDemo: false } },
-    );
 
     const anonymous = await request(app)
       .get(`/api/handovers/shared/${shareToken}`);
@@ -411,6 +379,35 @@ describe('review and handover workflow', () => {
     const anonymousAck = await request(app)
       .post(`/api/handovers/shared/${shareToken}/acknowledge`);
     expect(anonymousAck.status).toBe(403);
+
+    const view = await request(app)
+      .get(`/api/handovers/shared/${shareToken}`)
+      .set(auth(incomingToken))
+      .expect(200);
+    expect(view.body.publicPreview).toBeUndefined();
+    expect(view.body.recipientName).toBe('Ananya Rao');
+    expect(view.body.handover.items.length).toBeGreaterThan(0);
+
+    const acknowledged = await request(app)
+      .post(`/api/handovers/shared/${shareToken}/acknowledge`)
+      .set(auth(incomingToken))
+      .expect(200);
+    expect(acknowledged.body.publicPreview).toBeUndefined();
+    expect(acknowledged.body.handover.status).toBe('acknowledged');
+
+    const audit = await request(app)
+      .get(`/api/projects/${projectId}/audit`)
+      .set(auth(leadToken))
+      .expect(200);
+    const event = audit.body.events.find(
+      (entry) => entry.action === 'handover.acknowledged',
+    );
+    expect(event.meta.channel).toBe('share_link');
+    expect(event.meta.shownItems).toBeGreaterThan(0);
+  });
+
+  it('keeps share links private to the named recipient', async () => {
+    const { shareToken } = await createShared();
 
     await request(app)
       .get(`/api/handovers/shared/${shareToken}`)

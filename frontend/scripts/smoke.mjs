@@ -12,7 +12,7 @@ if (!existsSync(indexPath)) {
 const html = readFileSync(indexPath, 'utf8');
 const checks = [
   ['root mount', /<div id="root"><\/div>/.test(html)],
-  ['page title', /<title>Threadline<\/title>/.test(html)],
+  ['page title', /<title>Threadline[^<]*<\/title>/.test(html)],
   ['bundled stylesheet', /<link[^>]+href="\/assets\/index-[^"]+\.css"/.test(html)],
   ['bundled module script', /<script[^>]+type="module"[^>]+src="\/assets\/index-[^"]+\.js"/.test(html)],
 ];

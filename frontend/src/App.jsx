@@ -5,7 +5,9 @@ import { IdleWakeNotice } from './components/ColdStartNotice.jsx';
 import { ErrorState, LoadingScreen } from './components/ui.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { WorkspaceProvider } from './context/WorkspaceContext.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
 import ProjectsPage from './pages/ProjectsPage.jsx';
 import ProjectLayout from './pages/ProjectLayout.jsx';
 import OverviewPage from './pages/OverviewPage.jsx';
@@ -16,6 +18,8 @@ import HandoverReviewPage from './pages/HandoverReviewPage.jsx';
 import AuditPage from './pages/AuditPage.jsx';
 import PeoplePage from './pages/PeoplePage.jsx';
 import QuestionsPage from './pages/QuestionsPage.jsx';
+import RisksPage from './pages/RisksPage.jsx';
+import TrustPage from './pages/TrustPage.jsx';
 import SharedHandoverPage from './pages/SharedHandoverPage.jsx';
 import VerifyEmailPage from './pages/VerifyEmailPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
@@ -32,7 +36,15 @@ function RequireAuth({ children }) {
   const { user, booting } = useAuth();
   const location = useLocation();
   if (booting) return <LoadingScreen label="Checking your session" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
   return children;
 }
 
@@ -68,7 +80,9 @@ export default function App() {
       <ScrollToTop />
       <IdleWakeNotice />
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/shared/:token" element={<SharedHandoverPage />} />
         <Route
@@ -80,7 +94,7 @@ export default function App() {
             </RequireAuth>
           }
         >
-          <Route index element={<ProjectsPage />} />
+          <Route path="/app" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectLayout />}>
             <Route index element={<OverviewPage />} />
             <Route path="sources" element={<SourcesPage />} />
@@ -88,6 +102,8 @@ export default function App() {
             <Route path="handovers" element={<HandoversPage />} />
             <Route path="handovers/:handoverId" element={<HandoverReviewPage />} />
             <Route path="questions" element={<QuestionsPage />} />
+            <Route path="risks" element={<RisksPage />} />
+            <Route path="trust" element={<TrustPage />} />
             <Route path="audit" element={<AuditPage />} />
             <Route path="people" element={<PeoplePage />} />
             <Route path="settings" element={<Navigate to="../people" replace />} />

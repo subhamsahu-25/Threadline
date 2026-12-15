@@ -60,6 +60,10 @@ export const resendVerificationSchema = z.object({
   email: emailField,
 });
 
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().trim().min(20).max(512),
+});
+
 const transitionSchema = z
   .object({
     outgoingUserId: objectId.optional(),
@@ -218,6 +222,16 @@ export const noteSchema = z.object({
 
 export const optionalNoteSchema = z.object({
   note: z.string().trim().max(600).optional(),
+});
+
+export const approveHandoverSchema = z.object({
+  note: z.string().trim().max(600).optional(),
+  override: z.boolean().optional(),
+  overrideReason: z.string().trim().max(600).optional(),
+});
+
+export const grantRecipientAccessSchema = z.object({
+  enabled: z.boolean(),
 });
 
 export const handoverFeedbackSchema = z.object({

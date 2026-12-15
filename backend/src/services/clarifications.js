@@ -142,6 +142,49 @@ function promptForConflict(conflictEntry) {
   return `Which decision is current for "${conflictEntry.topic}"? Only a departing member can settle the disagreement.`;
 }
 
+function riskOfCandidate(candidate, claimById, topicCounts) {
+  let riskScore;
+  const riskReasons = [];
+  if (candidate.kind === 'conflict') {
+    riskScore = 9;
+    riskReasons.push('unresolved decision conflict');
+  } else if (candidate.kind === 'missing_owner') {
+    riskScore = 6;
+    riskReasons.push('work has no owner');
+    const claim = claimById.get(String(candidate.claimId));
+    if (claim?.status === 'blocked') {
+      riskScore += 3;
+      riskReasons.push('work is blocked');
+    }
+  } else {
+    riskScore = 4;
+    riskReasons.push('question is still open');
+    const claim = claimById.get(String(candidate.claimId));
+    const ageDays = claim?.occurredAt
+      ? (Date.now() - new Date(claim.occurredAt).getTime()) / 86_400_000
+      : 0;
+    if (ageDays > 14) {
+      riskScore += 2;
+      riskReasons.push('question is older than two weeks');
+    }
+  }
+
+  const topicKey = candidate.claim?.topicKey || candidate.topicKey || '';
+  const dependentCount = topicKey ? Math.max(0, (topicCounts.get(topicKey) || 0) - 1) : 0;
+  if (dependentCount >= 3) {
+    riskScore += 1;
+    riskReasons.push(`${dependentCount} related claims depend on it`);
+  }
+
+  const bounded = Math.max(0, Math.min(10, riskScore));
+  return {
+    riskScore: bounded,
+    priority: bounded >= 8 ? 'P1' : bounded >= 5 ? 'P2' : 'P3',
+    riskReasons,
+    dependentCount,
+  };
+}
+
 export async function buildClarificationCandidates({ project, actor }) {
   await recoverStaleAnswers({ projectId: project._id });
   const outgoing = await loadOutgoingMember(project);
@@ -175,6 +218,7 @@ export async function buildClarificationCandidates({ project, actor }) {
       type: claim.type,
       statement: claim.statement,
       topic: claim.topic,
+      topicKey: claim.topicKey || '',
       status: claim.status,
       ownerName: claim.ownerName || null,
     },
@@ -219,6 +263,7 @@ export async function buildClarificationCandidates({ project, actor }) {
             type: 'decision',
             statement: representative.statement,
             topic: entry.topic,
+            topicKey: entry.topicKey || '',
             status: 'active',
             ownerName: null,
           }
@@ -252,8 +297,79 @@ export async function buildClarificationCandidates({ project, actor }) {
     outgoing: { id: String(outgoing.id), name: outgoing.name },
     canAsk: candidates.some((candidate) => candidate.askable),
     members: members.map((member) => ({ id: String(member.id), name: member.name })),
-    candidates,
+    candidates: rankCandidates(candidates, leadState.claims),
   };
+}
+
+function rankCandidates(candidates, claims) {
+  const claimById = new Map((claims || []).map((claim) => [String(claim.id), claim]));
+  const topicCounts = new Map();
+  for (const claim of claims || []) {
+    if (!claim.topicKey) continue;
+    topicCounts.set(claim.topicKey, (topicCounts.get(claim.topicKey) || 0) + 1);
+  }
+  return candidates
+    .map((candidate) => ({ ...candidate, ...riskOfCandidate(candidate, claimById, topicCounts) }))
+    .sort((a, b) => b.riskScore - a.riskScore);
+}
+
+function templateDraft(clarification, claim) {
+  const options = clarification.answerOptions || [];
+  const topic = claim?.topic || claim?.statement || 'this item';
+  if (clarification.kind === 'missing_owner') {
+    if (options.length > 0) {
+      return `I'd assign this to ${options[0]}. They have the most context on "${topic}" and can pick it up without a long handover chat.`;
+    }
+    return `I'd assign this to whoever has worked most recently on "${topic}". Open the task and confirm the owner before the handover is shared.`;
+  }
+  if (clarification.kind === 'conflict') {
+    if (options.length > 1) {
+      return `I'd keep "${options[0]}" as the current decision. The earlier note ("${options[1]}") is out of date and should be treated as superseded.`;
+    }
+    if (options.length === 1) return `I'd keep "${options[0]}" as the current decision.`;
+    return `I'd keep the most recent version of this decision and mark the older one superseded.`;
+  }
+  return `Short answer: this was still open when I left. I would confirm the latest state with the current owner before relying on "${topic}".`;
+}
+
+export async function draftClarification({ clarificationId, actor }) {
+  const clarification = await Clarification.findById(clarificationId);
+  if (!clarification) throw notFound('Clarification not found');
+  if (String(clarification.askedOf) !== String(actor._id)) {
+    throw forbidden('Only the person this question was addressed to can draft an answer');
+  }
+  if (clarification.status !== 'open') {
+    throw conflict(`This question is already ${clarification.status}`);
+  }
+
+  const claim = clarification.claim
+    ? await Claim.findOne({ _id: clarification.claim, retiredAt: null }).lean()
+    : null;
+  const template = templateDraft(clarification, claim);
+
+  const { env } = await import('../config/env.js');
+  if (!env.geminiApiKey) return { draft: template, source: 'template' };
+
+  try {
+    const { generateJson } = await import('./ai/llm.js');
+    const options = (clarification.answerOptions || []).join('\n- ');
+    const result = await generateJson({
+      system:
+        'You draft a short first-person answer that a departing engineer can edit before sending. Answer in plain English, at most three sentences. Never invent facts beyond the question, the claim and the listed options.',
+      prompt: `Question: ${clarification.prompt}\nClaim: ${claim?.statement || '(unknown)'}\nTopic: ${claim?.topic || '(unknown)'}\nOptions:\n- ${options || '(none)'}`,
+      schema: {
+        type: 'object',
+        properties: { draft: { type: 'string' } },
+        required: ['draft'],
+      },
+      temperature: 0.3,
+      maxOutputTokens: 300,
+    });
+    const draft = String(result?.draft || '').trim().slice(0, 1200);
+    if (draft) return { draft, source: 'ai' };
+  } catch {
+  }
+  return { draft: template, source: 'template' };
 }
 
 function candidateKey(kind, claimId) {

@@ -2,8 +2,9 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/db/connect.js';
-import { seedDemo } from '../src/demo/seed.js';
+import { seedDemo } from './fixtures/workspace.js';
 import { clearSessionCache } from '../src/lib/sessionCache.js';
+import { issueSession } from '../src/services/auth.js';
 import { resetHealthCache } from '../src/services/health.js';
 import { resetQueueForTests, whenIdle } from '../src/services/queue.js';
 import { signEmailVerificationToken } from '../src/services/verification.js';
@@ -56,7 +57,14 @@ export async function registerAndLogin(email, name, password = 'Threadline#2026'
   if (login.status !== 200) {
     throw new Error(`Login failed for ${email}: ${login.status} ${JSON.stringify(login.body)}`);
   }
-  return login.body;
+  return { ...login.body, token: login.body.accessToken };
+}
+
+export async function loginSeeded(email) {
+  const user = await User.findOne({ email });
+  if (!user) throw new Error(`Seeded user not found: ${email}`);
+  const session = await issueSession(user, { get: () => '', ip: '127.0.0.1' });
+  return { ...session, token: session.accessToken };
 }
 
 export function userOf(seeded, email) {

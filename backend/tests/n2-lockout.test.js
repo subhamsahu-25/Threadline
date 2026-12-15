@@ -35,20 +35,16 @@ describe('credential lockout scope', () => {
     env.loginMaxAttempts = original.attempts;
   });
 
-  it('never locks a demo persona, whatever strangers guess', async () => {
+  it('refuses retired demo accounts with the generic credential answer', async () => {
     env.loginMaxAttempts = 3;
     const seeded = await seed();
     const demo = seeded.users[0];
 
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      await login(demo.email, 'Not-The-Password#7', '203.0.113.9');
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const refused = await login(demo.email, PASSWORD, '203.0.113.9');
+      expect(refused.status).toBe(401);
+      expect(refused.body.error.message).toBe('Email or password is incorrect');
     }
-
-    // Demo personas have no published password; their one-click entry survives
-    // whatever strangers guess.
-    const signedIn = await request(app).post('/api/demo/session').send({ email: demo.email });
-    expect(signedIn.status).toBe(200);
-    expect(signedIn.body.token).toBeTruthy();
 
     const stored = await User.findOne({ email: demo.email });
     expect(stored.isDemo).toBe(true);
@@ -70,7 +66,7 @@ describe('credential lockout scope', () => {
 
     const ownerElsewhere = await login(email, PASSWORD, '192.0.2.90');
     expect(ownerElsewhere.status).toBe(200);
-    expect(ownerElsewhere.body.token).toBeTruthy();
+    expect(ownerElsewhere.body.accessToken).toBeTruthy();
 
     const stored = await User.findOne({ email });
     const throttle = await LoginThrottle.findOne({ user: stored._id, client: '192.0.2.44' });
@@ -106,7 +102,7 @@ describe('credential lockout scope', () => {
     }
     expect((await login(email, PASSWORD, '192.0.2.120')).status).toBe(429);
 
-    const unlocked = await login(email, PASSWORD, '192.0.2.120', first.body.token);
+    const unlocked = await login(email, PASSWORD, '192.0.2.120', first.body.accessToken);
     expect(unlocked.status).toBe(200);
 
     const stored = await User.findOne({ email });

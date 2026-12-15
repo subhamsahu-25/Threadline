@@ -7,6 +7,7 @@ import { recordAudit } from '../audit.js';
 import { loadVisibleClaims } from '../projectState.js';
 import { reconstructState, summarizeCounts } from '../reconstruction/state.js';
 import { emptyWithheld, tallyWithheld } from './compose.js';
+import { buildChecklist } from './checklist.js';
 import { loadSourceMap } from './sourceMap.js';
 
 /**
@@ -304,6 +305,13 @@ export async function buildReviewerView({ handover, project, user }) {
     sourceById,
     userId: user._id,
   });
+  const checklist = buildChecklist({
+    state: reviewerState,
+    claims: reviewerClaims,
+    project,
+    sources: [...sourceById.values()],
+  });
+  const reviewCounts = summarizeReview({ items: visibleItems });
 
   return {
     id: handover._id,
@@ -377,7 +385,24 @@ export async function buildReviewerView({ handover, project, user }) {
     freshness,
     ...(await lifecycleFields(handover)),
     history: await predecessorHistory(handover),
-    counts: summarizeReview({ items: visibleItems }),
+    counts: reviewCounts,
+    reviewNote: handover.reviewNote || null,
+    override:
+      handover.override?.reason
+        ? {
+            reason: handover.override.reason,
+            byName: handover.override.byName || null,
+            at: handover.override.at || null,
+            pendingClaimIds: (handover.override.pendingClaimIds || []).map(String),
+          }
+        : null,
+    checklist,
+    blockers: {
+      pendingItems: reviewCounts.pending,
+      missingEvidence: reviewCounts.withoutEvidence,
+      checklistGaps: checklist.gaps.length,
+      hiddenItems,
+    },
   };
 }
 
@@ -676,8 +701,7 @@ export async function buildRecipientView({ handover, project, user, req, auditAc
   await Handover.updateOne({ _id: handover._id }, { $set: { lastAccessedAt: checkedAt } });
 
   // One audit row per recipient per hour: a recipient reloading the page is
-  // normal use, not a new event. Anonymous demo visitors share that window
-  // and are never attributed to the recipient's account.
+  // normal use, not a new event.
   const auditViewer = auditActor === undefined ? user : auditActor;
   const auditWindowStart = new Date(checkedAt.getTime() - 3_600_000);
   const recentView = await AuditEvent.findOne({
@@ -692,7 +716,7 @@ export async function buildRecipientView({ handover, project, user, req, auditAc
   if (!recentView) {
     await recordAudit({
       projectId: project._id,
-      actor: auditViewer || { name: 'Anonymous share-link visitor' },
+      actor: auditViewer,
       action: 'handover.recipient_viewed',
       targetType: 'handover',
       targetId: handover._id,
@@ -701,7 +725,6 @@ export async function buildRecipientView({ handover, project, user, req, auditAc
         revokedItems: revoked,
         supersededItems,
         changedItemCount,
-        anonymous: !auditViewer,
       },
       req,
     });

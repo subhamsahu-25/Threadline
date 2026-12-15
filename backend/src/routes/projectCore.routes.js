@@ -1,10 +1,9 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { AppError, asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import { DEMO_PROJECT_KEY } from '../demo/seed.js';
 import { loadProject, requireProjectContributor, requireProjectLead } from '../middleware/project.js';
 import { validate } from '../middleware/validate.js';
-import { Claim, Clarification, Handover, Notification, Project, Source, User } from '../models/index.js';
+import { Claim, Clarification, Document, Evidence, Handover, Notification, Project, Source, User } from '../models/index.js';
 import { canContribute, isIncoming, roleOf, sourceVisibleTo } from '../services/access/policy.js';
 import { recordAudit } from '../services/audit.js';
 import { notify } from '../services/notifications.js';
@@ -15,6 +14,14 @@ import { buildStateForUser, decorateClaim, loadVisibleClaimPage, loadVisibleClai
 import { detachMemberFromHandovers, handoverAccess, refreshOutdatedHandovers } from '../services/handover/workflow.js';
 import { loadOwnerDirectory, resolveOwnerName } from '../services/owners.js';
 import { findSupersededPairs } from '../services/reconstruction/link.js';
+import { buildRadar } from '../services/analytics/radar.js';
+import {
+  buildTrust,
+  sourceAccessLabel,
+  summarizeQuotes,
+  summarizeSources,
+} from '../services/analytics/trust.js';
+import { locateQuote } from '../lib/text.js';
 import { addMemberSchema, askClarificationsSchema, createProjectSchema, emailField, listClaimsQuerySchema, resolveClaimSchema, resolveConflictSchema, updateMemberRoleSchema, updateProjectSchema } from '../validation/schemas.js';
 import { assertEmailVerified, zodError } from './project.routeHelpers.js';
 
@@ -46,10 +53,6 @@ router.post(
         'Confirm your email address before you create a project. Open the link in the confirmation email, then try again.',
         { email: req.user.email, emailVerified: false },
       );
-    }
-
-    if (normalizedKey === DEMO_PROJECT_KEY) {
-      throw badRequest('The ATLAS key is reserved for the demo workspace');
     }
 
     const existing = await Project.findOne({ key: normalizedKey });
@@ -425,10 +428,14 @@ router.get(
       summary: {
         phase: result.state.phase,
         readinessScore: result.state.readinessScore,
+        checklistScore: result.state.checklist?.score ?? null,
+        checklistGrade: result.state.checklist?.grade ?? null,
         counts: result.state.counts,
         lastActivityAt: result.state.lastActivityAt,
         activityWindow: result.state.activityWindow,
       },
+      checklist: result.state.checklist,
+      evolution: result.state.evolution,
       timeline: result.state.timeline,
       conflicts: result.state.conflicts,
       ownershipGaps: result.state.ownershipGaps,
@@ -439,6 +446,185 @@ router.get(
       stale: result.state.stale,
       nextActions: result.nextActions,
       visibleClaimCount: result.claims.length,
+    });
+  }),
+);
+
+router.get(
+  '/:projectId/trust',
+  loadProject,
+  asyncHandler(async (req, res) => {
+    if (isIncoming(req.project, req.user._id)) {
+      throw forbidden('Incoming recipients read the shared handover, not the outgoing team record');
+    }
+    const sources = await Source.find({ project: req.project._id, deletedAt: null }).lean();
+    const { claims } = await loadVisibleClaims({ project: req.project, userId: req.user._id });
+    const evidence =
+      claims.length > 0
+        ? await Evidence.find({ claim: { $in: claims.map((claim) => claim._id) } }).lean()
+        : [];
+    const quotes = summarizeQuotes(evidence);
+    const visibleSources =
+      req.projectRole === 'lead'
+        ? sources
+        : sources.filter((source) => sourceVisibleTo(source, req.project, req.user._id));
+    const confidential = claims.filter((claim) => claim.sensitivity === 'confidential').length;
+
+    const byRole = [];
+    if (req.projectRole === 'lead') {
+      const members = req.project.members || [];
+      const users = await User.find({ _id: { $in: members.map((member) => member.user) } })
+        .select('name')
+        .lean();
+      const nameById = new Map(users.map((user) => [String(user._id), user.name]));
+      const picks = [
+        ['lead', members.find((member) => !member.incoming && member.role === 'lead')],
+        ['contributor', members.find((member) => !member.incoming && member.role === 'contributor')],
+        ['observer', members.find((member) => !member.incoming && member.role === 'observer')],
+        ['incoming', members.find((member) => member.incoming)],
+      ];
+      for (const [role, member] of picks) {
+        if (!member) continue;
+        const roleView = await loadVisibleClaims({
+          project: req.project,
+          userId: member.user,
+        });
+        const roleSources = sources.filter((source) =>
+          sourceVisibleTo(source, req.project, member.user),
+        );
+        byRole.push({
+          role,
+          incoming: Boolean(member.incoming),
+          name: nameById.get(String(member.user)) || '',
+          userId: String(member.user),
+          claims: roleView.claims.length,
+          sources: roleSources.length,
+          restrictedSources: roleSources.filter(
+            (source) => sourceAccessLabel(source) !== 'public',
+          ).length,
+        });
+      }
+    } else {
+      byRole.push({
+        role: req.projectRole,
+        incoming: false,
+        name: req.user.name,
+        userId: String(req.user._id),
+        claims: claims.length,
+        sources: visibleSources.length,
+        restrictedSources: visibleSources.filter(
+          (source) => sourceAccessLabel(source) !== 'public',
+        ).length,
+      });
+    }
+
+    res.json({
+      trust: buildTrust({
+        quotes,
+        sources: summarizeSources(visibleSources),
+        redactions: { count: confidential, kinds: { confidential } },
+        byRole,
+        checks: byRole.length,
+      }),
+    });
+  }),
+);
+
+router.post(
+  '/:projectId/evidence/recheck',
+  loadProject,
+  requireProjectContributor,
+  asyncHandler(async (req, res) => {
+    const evidence = await Evidence.find({ project: req.project._id }).lean();
+    const documentIds = [...new Set(evidence.map((entry) => String(entry.document)))];
+    const documents = await Document.find({ _id: { $in: documentIds } })
+      .select('rawText')
+      .lean();
+    const rawById = new Map(documents.map((document) => [String(document._id), document.rawText]));
+
+    const results = { exact: 0, normalized: 0, failed: 0, skipped: 0 };
+    const updates = [];
+    for (const entry of evidence) {
+      if (entry.validation === 'person_confirmed') {
+        results.skipped += 1;
+        continue;
+      }
+      const rawText = rawById.get(String(entry.document));
+      const located = rawText ? locateQuote(rawText, entry.quote) : { ok: false };
+      const next = located.ok
+        ? located.match === 'exact'
+          ? 'exact'
+          : 'normalized'
+        : 'failed';
+      results[next] += 1;
+      if (next !== entry.validation) {
+        updates.push({
+          updateOne: {
+            filter: { _id: entry._id },
+            update: {
+              $set: {
+                validation: next,
+                validationNote: located.ok
+                  ? null
+                  : 'Quote no longer appears in the source document',
+              },
+            },
+          },
+        });
+      }
+    }
+    if (updates.length > 0) await Evidence.bulkWrite(updates);
+
+    await recordAudit({
+      projectId: req.project._id,
+      actor: req.user,
+      action: 'evidence.rechecked',
+      targetType: 'project',
+      targetId: req.project._id,
+      targetLabel: req.project.name,
+      meta: { ...results, updated: updates.length },
+      req,
+      critical: true,
+    });
+
+    res.json({
+      recheck: {
+        rechecked: evidence.length - results.skipped,
+        updated: updates.length,
+        skipped: results.skipped,
+        results,
+      },
+    });
+  }),
+);
+
+router.get(
+  '/:projectId/risk-radar',
+  loadProject,
+  asyncHandler(async (req, res) => {
+    if (isIncoming(req.project, req.user._id)) {
+      throw forbidden('Incoming recipients read the shared handover, not the outgoing team record');
+    }
+    const [{ claims }, commitDocuments] = await Promise.all([
+      loadVisibleClaims({ project: req.project, userId: req.user._id }),
+      Document.find({
+        project: req.project._id,
+        retiredAt: null,
+        kind: 'github_commit',
+      })
+        .select('author meta')
+        .lean(),
+    ]);
+    const counts = new Map();
+    for (const document of commitDocuments) {
+      const name = document.author || document.meta?.authorName;
+      if (!name) continue;
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    const authors = [...counts.entries()].map(([name, count]) => ({ name, count }));
+    res.json({
+      project: serializeProject(req.project, req.user),
+      radar: buildRadar({ claims, authors }),
     });
   }),
 );

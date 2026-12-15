@@ -3,7 +3,6 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import { env, isTest } from '../config/env.js';
-import { DEMO_USERS } from '../demo/seed.js';
 import { AppError, asyncHandler, unauthorized } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { authenticate } from '../middleware/auth.js';
@@ -16,6 +15,7 @@ import {
   publicUser,
   revokeAllSessions,
   revokeSession,
+  rotateRefreshToken,
   verifyPassword,
 } from '../services/auth.js';
 import { notifyAccountLockout } from '../services/notifications.js';
@@ -28,6 +28,7 @@ import {
 } from '../services/verification.js';
 import {
   loginSchema,
+  refreshTokenSchema,
   registerSchema,
   resendVerificationSchema,
 } from '../validation/schemas.js';
@@ -46,18 +47,12 @@ export function setAuthLimitsEnabledForTests(enabled) {
   authLimitsEnabled = Boolean(enabled);
 }
 
-function demoAddress(req) {
-  const email = String(req.body?.email || '').toLowerCase().trim();
-  return DEMO_USERS.some((persona) => persona.email === email);
-}
-
 /**
  * Credential endpoints are throttled twice: once per source IP so one client
  * cannot spray many accounts, and once per client-and-address pair. The pair
  * matters: keying on the address alone let a stranger 429 the real owner from
- * anywhere. The per-address limiter skips the demo personas, whose entry point
- * is the one-click route rather than a password. Successful requests are not
- * counted, so shared-NAT evaluators are not locked out.
+ * anywhere. Successful requests are not counted, so shared-NAT evaluators are
+ * not locked out.
  *
  * Guessing is slowed by these limiters and the per-client lockout. A failure
  * is not made to sleep inside the request: that pinned a connection per guess
@@ -89,7 +84,7 @@ const emailLimiter = rateLimit({
   limit: 10,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  skip: (req) => !authLimitsEnabled || demoAddress(req),
+  skip: () => !authLimitsEnabled,
   skipSuccessfulRequests: true,
   keyGenerator: (req) => {
     const email = String(req.body?.email || '').toLowerCase().trim();
@@ -139,10 +134,22 @@ export function createRegistrationLimiter({ skip = () => isTest } = {}) {
   });
 }
 
-const registrationLimiter = createRegistrationLimiter();/**
+const registrationLimiter = createRegistrationLimiter();
+
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: () => !authLimitsEnabled,
+  keyGenerator: (req) => req.ip,
+  handler: limitHandler,
+});
+
+/**
  * Lockout is scoped to the account and the client that kept guessing. The
  * account alone is not enough: a stranger could otherwise lock the real owner
- * out from another network, and every demo persona could be taken offline.
+ * out from another network.
  */
 function clientKey(req) {
   return String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 100);
@@ -171,7 +178,7 @@ async function holdsKnownSession(req, user) {
     const payload = jwt.verify(header.slice(7), env.jwtSecret, { algorithms: ['HS256'] });
     if (String(payload.sub) !== String(user._id)) return false;
     if (Number(payload.tv || 0) !== Number(user.tokenVersion || 0)) return false;
-    if (!payload.jti) return false;
+    if (!payload.jti || payload.typ !== 'access') return false;
     const session = await Session.findOne({
       jti: payload.jti,
       user: user._id,
@@ -384,7 +391,7 @@ router.post(
     const user = await User.findOne({ email: req.body.email });
     // The response is the same for unknown, already-verified and demo
     // accounts, so the endpoint cannot be used to probe the address book.
-    if (user && !user.isDemo && !user.emailVerifiedAt) {
+    if (user && !user.emailVerifiedAt) {
       scheduleVerificationEmail(user);
       await recordAudit({
         actor: user,
@@ -403,6 +410,15 @@ router.post(
 );
 
 router.post(
+  '/refresh',
+  refreshLimiter,
+  validate({ body: refreshTokenSchema }),
+  asyncHandler(async (req, res) => {
+    res.json(await rotateRefreshToken(req.body.refreshToken));
+  }),
+);
+
+router.post(
   '/login',
   ipLimiter,
   emailLimiter,
@@ -410,16 +426,14 @@ router.post(
   asyncHandler(async (req, res) => {
     const { email, password } = req.body;
     const user = await User.findOne({ email }).select('+passwordHash');
-    if (!user) {
+    if (!user || user.isDemo) {
       await verifyPassword(password, DUMMY_HASH);
       throw unauthorized('Email or password is incorrect');
     }
 
     const client = clientKey(req);
     const knownSession = await holdsKnownSession(req, user);
-    const throttle = user.isDemo
-      ? null
-      : await LoginThrottle.findOne({ user: user._id, client });
+    const throttle = await LoginThrottle.findOne({ user: user._id, client });
     const locked =
       !knownSession &&
       throttle?.lockUntil &&
@@ -441,35 +455,32 @@ router.post(
     }
 
     if (!valid) {
-      if (!user.isDemo) {
-        const { attempts, lockedUntil } = await recordFailure(user, client);
-        if (lockedUntil) {
-          await recordAudit({
-            actor: user,
-            action: 'auth.lockout',
-            targetType: 'user',
-            targetId: user._id,
-            targetLabel: user.email,
-            meta: {
-              attempts,
-              client,
-              lockedUntil: lockedUntil.toISOString(),
-              minutes: env.loginLockoutMinutes,
-            },
-            req,
-          });
-          await notifyAccountLockout({ user });
-        }
+      const { attempts, lockedUntil } = await recordFailure(user, client);
+      if (lockedUntil) {
+        await recordAudit({
+          actor: user,
+          action: 'auth.lockout',
+          targetType: 'user',
+          targetId: user._id,
+          targetLabel: user.email,
+          meta: {
+            attempts,
+            client,
+            lockedUntil: lockedUntil.toISOString(),
+            minutes: env.loginLockoutMinutes,
+          },
+          req,
+        });
+        await notifyAccountLockout({ user });
       }
       throw unauthorized('Email or password is incorrect');
     }
 
-    if (!user.isDemo) {
-      await LoginThrottle.deleteOne({ user: user._id, client });
-    }
+    await LoginThrottle.deleteOne({ user: user._id, client });
     await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
 
-    res.json({ token: await issueSession(user, req), user: publicUser(user) });
+    const session = await issueSession(user, req);
+    res.json({ ...session, user: publicUser(user) });
   }),
 );
 

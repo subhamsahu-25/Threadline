@@ -34,7 +34,7 @@ async function userFromRequest(req) {
     throw unauthorized('Your session token is invalid or has expired');
   }
 
-  if (!payload.jti) {
+  if (!payload.jti || payload.typ !== 'access') {
     throw unauthorized('Your session has ended. Sign in again.');
   }
 
@@ -57,6 +57,7 @@ async function userFromRequest(req) {
     jti: payload.jti,
     user: user._id,
     revokedAt: null,
+    expiresAt: { $gt: new Date() },
   }).lean();
   if (!session) throw unauthorized('Your session has ended. Sign in again.');
 

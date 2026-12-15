@@ -40,6 +40,13 @@ export function canContribute(project, user) {
   return ['lead', 'contributor'].includes(membership.role) && !membership.incoming;
 }
 
+export function sourceAccessLabel(visibility) {
+  const scope = visibility?.scope ?? 'project';
+  if (scope === 'roles') return 'Team';
+  if (scope === 'users') return 'Restricted';
+  return 'Public';
+}
+
 /**
  * Fail-closed content visibility. A source is visible only when the user is a
  * project member AND the source's explicit sharing rule names them or their

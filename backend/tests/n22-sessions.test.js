@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Session, User } from '../src/models/index.js';
-import { app, auth, request, seed, startDb, stopDb, tokenOf } from './helpers.js';
+import { app, auth, loginSeeded, request, seed, startDb, stopDb, tokenOf } from './helpers.js';
 
 const LEAD = 'subham@threadline.demo';
 
@@ -65,10 +65,8 @@ describe('N22 session bookkeeping', () => {
   });
 
   it('lists devices, marks the current one and revokes another on request', async () => {
-    const second = await request(app)
-      .post('/api/demo/session')
-      .send({ email: LEAD })
-      .expect(200);
+    const second = await loginSeeded(LEAD);
+    const secondToken = second.accessToken;
 
     const list = await request(app)
       .get('/api/auth/sessions')
@@ -80,7 +78,7 @@ describe('N22 session bookkeeping', () => {
 
     // Use the other device once so its session is in the middleware cache; the
     // revoke must still take effect immediately.
-    await request(app).get('/api/auth/me').set(auth(second.body.token)).expect(200);
+    await request(app).get('/api/auth/me').set(auth(secondToken)).expect(200);
     const other = list.body.sessions.find((session) => !session.current);
 
     await request(app)
@@ -88,7 +86,7 @@ describe('N22 session bookkeeping', () => {
       .set(auth(leadToken))
       .expect(200);
 
-    await request(app).get('/api/auth/me').set(auth(second.body.token)).expect(401);
+    await request(app).get('/api/auth/me').set(auth(secondToken)).expect(401);
     const after = await request(app)
       .get('/api/auth/sessions')
       .set(auth(leadToken))

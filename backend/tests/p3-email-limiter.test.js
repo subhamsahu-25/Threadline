@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { env } from '../src/config/env.js';
 import { setAuthLimitsEnabledForTests } from '../src/routes/auth.routes.js';
-import { app, request, seed, startDb, stopDb } from './helpers.js';
+import { app, request, startDb, stopDb } from './helpers.js';
 
 const PASSWORD = 'Threadline#2026';
 const WRONG = 'Wrong-Password#9';
@@ -48,19 +48,7 @@ describe('P3 per-address limiter cannot punish the owner', () => {
 
     const owner = await login(email, PASSWORD, '192.0.2.20');
     expect(owner.status).toBe(200);
-    expect(owner.body.token).toBeTruthy();
+    expect(owner.body.accessToken).toBeTruthy();
   });
 
-  it('does not rate-limit a demo persona address', async () => {
-    const seeded = await seed();
-    const demo = seeded.users.find((user) => user.email === 'vikram@threadline.demo');
-
-    for (let attempt = 0; attempt < 11; attempt += 1) {
-      await login(demo.email, WRONG, '198.51.100.40');
-    }
-
-    const elsewhere = await login(demo.email, WRONG, '198.51.100.41');
-    expect(elsewhere.status).toBe(401);
-    expect(elsewhere.status).not.toBe(429);
-  });
 });
