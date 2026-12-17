@@ -109,9 +109,9 @@ export default function RisksPage() {
                   return (
                     <div key={author.name} className="flex items-center gap-3">
                       <span className="w-36 truncate text-[11.5px] text-ink-soft">{author.name}</span>
-                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <span className="h-2 flex-1 overflow-hidden rounded-[2px] bg-canvas">
                         <span
-                          className="block h-full rounded-full bg-brand-700"
+                          className="block h-full rounded-[2px] bg-brand-700"
                           style={{ width: `${share}%` }}
                         />
                       </span>
@@ -127,7 +127,7 @@ export default function RisksPage() {
 
           {(radar.items || []).length === 0 ? (
             <Card className="flex items-start gap-2.5 p-4 text-[11.5px] leading-5 text-ink-muted">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-confirmed" aria-hidden="true" />
               <p>No single-owner areas, bus-factor risks or unowned secrets were found.</p>
             </Card>
           ) : (
@@ -141,7 +141,7 @@ export default function RisksPage() {
                 return (
                   <Card key={item.id} className="p-4">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Icon className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                      <Icon className="h-3.5 w-3.5 text-inferred" aria-hidden="true" />
                       <Badge tone={GRADE_TONE[radar.grade] || 'slate'}>{meta.label}</Badge>
                       <Badge
                         tone={item.score >= 80 ? 'red' : item.score >= 60 ? 'orange' : 'amber'}
@@ -154,8 +154,8 @@ export default function RisksPage() {
                     </div>
                     <p className="mt-2 text-[13px] font-medium leading-6 text-ink">{item.title}</p>
                     <p className="mt-0.5 text-[11.5px] leading-4 text-ink-muted">{item.detail}</p>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2">
-                      <p className="flex items-start gap-1.5 text-[11.5px] leading-4 text-amber-900">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+                      <p className="flex items-start gap-1.5 text-[11.5px] leading-4 text-inferred">
                         <MessageSquareText
                           className="mt-0.5 h-3.5 w-3.5 shrink-0"
                           aria-hidden="true"

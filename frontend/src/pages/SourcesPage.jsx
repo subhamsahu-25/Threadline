@@ -366,7 +366,7 @@ export default function SourcesPage() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap items-start gap-2 rounded-lg border border-line bg-white/70 px-3.5 py-2.5">
+      <div className="mb-4 flex flex-wrap items-start gap-2 border-l-2 border-l-brand-600 bg-brand-50 px-3.5 py-2.5">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
         <p className="flex-1 text-[11.5px] leading-5 text-ink-muted">
           <span className="font-semibold text-ink-soft">Fail closed:</span> a claim is returned only
@@ -375,7 +375,7 @@ export default function SourcesPage() {
           flip to outdated when their content changes.
         </p>
         {active && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[10px] text-amber-800">
+          <span className="inline-flex items-center gap-1.5 bg-inferred/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-inferred">
             <Spinner className="h-3 w-3" /> pipeline running
           </span>
         )}
@@ -446,7 +446,7 @@ export default function SourcesPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((source) => (
-            <Card key={source.id} className="p-4">
+            <Card key={source.id} data-testid="source-card" className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
                   <SourceIcon kind={source.kind} />
@@ -507,12 +507,12 @@ export default function SourcesPage() {
                           <span>Checked {formatRelative(source.sync.lastCheckedAt)}</span>
                         )}
                         {source.sync?.lastChangedAt && (
-                          <span className="text-amber-700">
+                          <span className="text-inferred">
                             Changed {formatRelative(source.sync.lastChangedAt)}
                           </span>
                         )}
                         {source.sync?.lastError && (
-                          <span className="text-red-600">Last refresh failed</span>
+                          <span className="text-critical">Last refresh failed</span>
                         )}
                       </p>
                     )}
@@ -575,7 +575,7 @@ export default function SourcesPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                        className="text-critical hover:bg-critical/10 hover:text-critical"
                         onClick={() => setDeleteSource(source)}
                         aria-label={`Remove ${source.name}`}
                       >
@@ -588,12 +588,12 @@ export default function SourcesPage() {
 
               {source.statusMessage && (
                 <p
-                  className={`mt-3 rounded-md border px-2.5 py-1.5 text-[11px] leading-4 ${
+                  className={`mt-3 border-l-2 px-2.5 py-1.5 text-[11px] leading-4 ${
                     source.status === 'failed'
-                      ? 'border-red-200 bg-red-50 text-red-700'
+                      ? 'border-l-critical bg-critical/10 text-critical'
                       : source.status === 'partial'
-                        ? 'border-amber-200 bg-amber-50 text-amber-900'
-                        : 'border-line bg-slate-50 text-ink-muted'
+                        ? 'border-l-inferred bg-inferred/10 text-inferred'
+                        : 'border-l-line-strong bg-paper text-ink-muted'
                   }`}
                 >
                   {source.statusMessage}
@@ -601,7 +601,7 @@ export default function SourcesPage() {
               )}
 
               {source.parseWarnings?.length > 0 && (
-                <p className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[10.5px] leading-4 text-amber-900">
+                <p className="mt-2 flex items-start gap-1.5 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5 text-[10.5px] leading-4 text-inferred">
                   <FileWarning className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>
                     {source.parseWarnings.length} parser warning
@@ -656,7 +656,7 @@ export default function SourcesPage() {
         }
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-line bg-slate-50 px-3 py-2.5">
+          <div className="border-b border-line pb-2.5">
             <p className="text-[12px] font-semibold">{syncSource?.name}</p>
             <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
               {SOURCE_KINDS[syncSource?.kind] || syncSource?.kind} · {syncSource?.externalRef}
@@ -696,7 +696,7 @@ export default function SourcesPage() {
               ))}
             </Select>
           </Field>
-          <p className="rounded-md border border-line bg-white px-3 py-2 text-[10.5px] leading-4 text-ink-muted">
+          <p className="border-t border-line pt-2.5 text-[10.5px] leading-4 text-ink-muted">
             When a check finds new content, the source is re-extracted and approved handovers built
             from it are marked outdated with a visible diff. Unchanged checks cost nothing and
             create no new evidence.
@@ -704,7 +704,7 @@ export default function SourcesPage() {
           {syncError && (
             <p
               role="alert"
-              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700"
+              className="border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[11.5px] text-critical"
             >
               {syncError}
             </p>
@@ -733,7 +733,7 @@ export default function SourcesPage() {
         }
       >
         <form id="add-source" onSubmit={submitSource} className="space-y-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-line bg-slate-50 p-1">
+          <div className="grid grid-cols-3 divide-x divide-line overflow-hidden rounded-[2px] border border-line-strong bg-surface">
             {[
               { value: 'upload', label: 'Upload files', icon: UploadCloud },
               { value: 'github', label: 'GitHub repo', icon: Github },
@@ -743,10 +743,10 @@ export default function SourcesPage() {
                 key={option.value}
                 type="button"
                 onClick={() => setMode(option.value)}
-                className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-[11.5px] font-semibold transition ${
+                className={`inline-flex h-9 items-center justify-center gap-1.5 text-[11.5px] font-semibold transition ${
                   mode === option.value
-                    ? 'bg-white text-brand-800 shadow-sm ring-1 ring-line'
-                    : 'text-ink-muted hover:text-ink'
+                    ? 'bg-brand-900 text-surface'
+                    : 'text-ink-muted hover:bg-brand-50 hover:text-ink'
                 }`}
               >
                 <option.icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -768,8 +768,8 @@ export default function SourcesPage() {
                   setDragging(false);
                   addFiles(Array.from(event.dataTransfer.files || []));
                 }}
-                className={`rounded-lg border-2 border-dashed px-4 py-6 text-center transition ${
-                  dragging ? 'border-brand-400 bg-brand-50/60' : 'border-line-strong bg-slate-50/50'
+                className={`rounded-[2px] border border-dashed px-4 py-6 text-center transition ${
+                  dragging ? 'border-brand-500 bg-brand-50' : 'border-line-strong bg-paper'
                 }`}
               >
                 <UploadCloud className="mx-auto h-7 w-7 text-ink-faint" aria-hidden="true" />
@@ -796,11 +796,11 @@ export default function SourcesPage() {
               </div>
 
               {files.length > 0 && (
-                <ul className="mt-2 space-y-1">
+                <ul className="mt-3 divide-y divide-line border-y border-line">
                   {files.map((file, index) => (
                     <li
                       key={`${file.name}-${file.size}`}
-                      className="flex items-center gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-[11px]"
+                      className="flex items-center gap-2 py-1.5 text-[11px]"
                     >
                       <FileText className="h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate">{file.name}</span>
@@ -808,7 +808,7 @@ export default function SourcesPage() {
                       <button
                         type="button"
                         onClick={() => setFiles(files.filter((_, position) => position !== index))}
-                        className="rounded p-0.5 text-ink-faint hover:bg-slate-100 hover:text-ink"
+                        className="rounded-[2px] p-0.5 text-ink-faint hover:bg-canvas hover:text-ink"
                         aria-label={`Remove ${file.name}`}
                       >
                         <X className="h-3 w-3" />
@@ -872,7 +872,7 @@ export default function SourcesPage() {
           />
 
           {formError && (
-            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+            <p role="alert" className="border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[12px] text-critical">
               {formError}
             </p>
           )}
@@ -897,7 +897,7 @@ export default function SourcesPage() {
       >
         {accessSource && (
           <div className="space-y-4">
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-900">
+            <div className="border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[11px] leading-5 text-inferred">
               Changing access takes effect immediately. Handovers already shared with a recipient
               re-evaluate permissions the next time they are opened.
             </div>
@@ -930,14 +930,14 @@ export default function SourcesPage() {
               onChange={(visibility) => setAccessForm({ ...accessForm, visibility })}
               members={project.members}
             />
-            <label className="flex cursor-pointer items-start gap-2 rounded-md border border-line bg-white px-3 py-2">
+            <label className="flex cursor-pointer items-start gap-2 border-t border-line pt-3">
               <input
                 type="checkbox"
                 checked={accessForm.allowExternal}
                 onChange={(event) =>
                   setAccessForm({ ...accessForm, allowExternal: event.target.checked })
                 }
-                className="mt-0.5 h-3.5 w-3.5 rounded border-line-strong text-brand-700 focus:ring-brand-200"
+                className="mt-0.5 h-3.5 w-3.5 rounded-[2px] border-line-strong text-brand-700 focus:ring-brand-200"
               />
               <span className="text-[11.5px] leading-5 text-ink-soft">
                 <span className="font-semibold text-ink">

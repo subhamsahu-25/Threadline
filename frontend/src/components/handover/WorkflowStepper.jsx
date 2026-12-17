@@ -23,14 +23,14 @@ export default function WorkflowStepper({ status }) {
                 className={`h-px flex-1 ${index === 0 ? 'bg-transparent' : done || active ? 'bg-brand-300' : 'bg-line'}`}
               />
               <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[9px] font-semibold ${
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] border text-[9px] font-semibold ${
                   done
-                    ? 'border-brand-600 bg-brand-700 text-white'
+                    ? 'border-brand-600 bg-brand-700 text-surface'
                     : active
-                      ? 'border-brand-500 bg-white text-brand-700 ring-2 ring-brand-100'
+                      ? 'border-brand-500 bg-surface text-brand-700 outline outline-2 outline-brand-100'
                       : rejected
-                        ? 'border-red-200 bg-red-50 text-red-500'
-                        : 'border-line bg-white text-ink-faint'
+                        ? 'border-critical/30 bg-critical/10 text-critical'
+                        : 'border-line bg-surface text-ink-faint'
                 }`}
               >
                 {done ? <Check className="h-3 w-3" /> : index + 1}

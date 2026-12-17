@@ -5,8 +5,9 @@ Threadline is a single-node web application with three moving parts:
 - a React single-page app, served as static files by Vercel;
 - an Express API that owns all permission decisions and runs the ingestion
   pipeline in-process;
-- MongoDB (Atlas in the hosted demo) for projects, sources, documents, claims,
-  evidence, clarifications, handovers, versions and audit events.
+- MongoDB (Atlas in the hosted deployment) for projects, sources, documents,
+  claims, evidence, clarifications, handovers, versions, sessions and audit
+  events.
 
 The API is the only component that talks to the database. The browser never
 receives a database credential, a connector token or another user's session.
@@ -123,9 +124,9 @@ document cannot be inferred through an included claim.
 | source / document / evidence detail | 403 or 404 when not visible |
 | handover composition | item included only when every citation is visible |
 | handover list | no item counts for recipient-only viewers |
-| shared link | recipient-bound session + read-time re-check; the seeded demo workspace alone allows a read-only public open |
+| shared link | recipient-bound signed-in session + read-time re-check; anonymous opens are refused |
 | audit log | entries targeting unreadable sources are redacted |
-| clarifications | candidates only for claims the departing member can read |
+| clarifications | outgoing candidates only for claims the departing member can read; recipient questions only for live visible shared-handover items |
 
 ### 3.4 Read-time re-check
 
@@ -176,9 +177,10 @@ Project ─────┼──< Source ──< Document ──< chunk[]
 | `Document` | raw text, revision, offset-preserving chunks, parse warnings |
 | `Claim` | type, statement, topic, status/state, origin, flags, owner, resolution |
 | `Evidence` | verbatim quote, character offsets, validation result |
-| `Clarification` | question kind, prompt, addressee, answer/decline, result claim |
+| `Clarification` | question kind, prompt, asker, addressee, `answerers`, answer/decline, result claim |
 | `Handover` | recipient items, citation snapshots, withheld counts, share hash, acknowledgement, freshness |
 | `HandoverVersion` | immutable snapshot + reason + computed diff |
+| `Session` | per-device refresh session: `jti`, hashed refresh secret, user agent, IP, last seen, expiry, revocation |
 | `AuditEvent` | actor, action, target, metadata, IP, user agent |
 
 Evidence uniqueness is enforced per `(claim, document, charStart, charEnd)`.
@@ -195,10 +197,10 @@ not silently rewritten.
 | Uploaded file | text, size, extension, structure | extension allow-list and size cap; parsers isolate failures; parse warnings surfaced |
 | GitHub / Drive content | titles, text, metadata | same extraction path; allow-lists for repos and folders; connector errors are typed |
 | Gemini output | statements, quotes, ids | every quote is located in the source text; unlocatable claims are `failed` and excluded from handovers |
-| Share link | token, recipient identity | token stored as SHA-256 hash, recipient-bound session, expiry, revocation, read-time re-check; demo-workspace links open read-only without a session and log `channel: public_share_link` when acknowledged |
+| Share link | token, recipient identity | token stored as SHA-256 hash, recipient-bound signed-in session, expiry, revocation, read-time re-check |
 | Audit reader | lead with partial access | unreadable targets are redacted to `Restricted item` |
-| Clarification | answer text | only the addressee can answer; answer is redacted, stored as evidence, typed as `person_confirmed` |
-| Demo reset | anonymous caller | public seed only when the workspace is missing; an existing workspace is reconciled to the current personas at startup and on a non-reset seed; scoped rebuild requires the Atlas lead |
+| Clarification | answer text, question scope | outgoing questions only the addressee can answer; recipient questions only current leads or the departing member; asker must stay inside live visible shared boundary; answers are redacted, stored as person-confirmed evidence, and do not mutate the original handover claim |
+| Auth / sessions | stolen or replayed tokens | 15-minute access JWT, rotating hashed refresh tokens tied to a revocable `Session`, `tokenVersion`, per-device sign-out and sign-out-everywhere |
 
 Known residual risks and roadmap items are listed in
 [`ROADMAP.md`](ROADMAP.md).
@@ -219,9 +221,13 @@ Known residual risks and roadmap items are listed in
   those whose own interval has elapsed.
 - **Extraction** — Gemini when `GEMINI_API_KEY` is set, otherwise the
   deterministic labelled-line extractor.
-- **CI** — GitHub Actions runs the backend suite (publishing the exact count as
-  a JSON test report) and the frontend production build plus smoke check on
-  every push and pull request.
+- **Email and notifications** — verification mail uses a configured provider
+  (Brevo or Resend); local development can return the confirmation link
+  directly when mail is not configured. Outbound notifications use an optional
+  webhook.
+- **CI** — GitHub Actions runs five jobs on every push and pull request:
+  backend tests, frontend build plus smoke check, Playwright E2E, dependency
+  audits and the secret scanner.
 
 ## 7. Deliberate trade-offs
 

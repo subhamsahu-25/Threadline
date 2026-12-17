@@ -278,6 +278,23 @@ describe('connected source sync', () => {
     expect(after.body.handover.freshness.changes.length).toBeGreaterThan(0);
   });
 
+  it('allows the same Drive folder to be connected again after purge', async () => {
+    await Source.createIndexes();
+    const firstId = await createDriveSource();
+    await request(app)
+      .delete(`/api/projects/${projectId}/sources/${firstId}`)
+      .set(auth(leadToken))
+      .expect(200);
+
+    const secondId = await createDriveSource();
+    expect(secondId).not.toBe(firstId);
+
+    const rows = await Source.find({ project: projectId, kind: 'drive' }).sort({ createdAt: 1 }).lean();
+    expect(rows).toHaveLength(2);
+    expect(rows[0].deletedAt).toBeTruthy();
+    expect(rows[1].deletedAt ?? null).toBeNull();
+  });
+
   it('keeps previous knowledge when a sync check fails', async () => {
     const sourceId = await createGithubSource();
     githubState.fail = new Error('network down');

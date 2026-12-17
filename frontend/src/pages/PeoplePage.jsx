@@ -83,7 +83,7 @@ function settingsForm(project) {
 
 function CapabilityTick({ value }) {
   return value ? (
-    <span className="font-mono text-[11px] font-semibold text-emerald-700">yes</span>
+    <span className="font-mono text-[11px] font-semibold text-confirmed">yes</span>
   ) : (
     <span className="font-mono text-[11px] text-ink-faint">no</span>
   );
@@ -328,7 +328,7 @@ export default function PeoplePage() {
                         <button
                           type="button"
                           onClick={() => setRemoving(member)}
-                          className="rounded-md p-1.5 text-ink-faint transition hover:bg-red-50 hover:text-red-600"
+                          className="rounded-[2px] p-1.5 text-ink-faint transition hover:bg-critical/10 hover:text-critical"
                           aria-label={`Remove ${member.name || member.email}`}
                           title="Remove from project"
                         >
@@ -346,7 +346,7 @@ export default function PeoplePage() {
               })}
             </ul>
 
-            <div className="border-t border-line bg-slate-50/60 px-4 py-2.5 text-[10.5px] leading-4 text-ink-muted">
+            <div className="border-t border-line bg-paper px-4 py-2.5 text-[10.5px] leading-4 text-ink-muted">
               The owner cannot be removed. Removing someone takes effect on their next request; content
               they could read disappears immediately.
             </div>
@@ -367,7 +367,7 @@ export default function PeoplePage() {
             >
               <table className="w-full min-w-[520px] text-left">
                 <thead>
-                  <tr className="border-b border-line bg-slate-50/60 text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                  <tr className="border-b border-line bg-paper text-[10px] uppercase tracking-[0.1em] text-ink-muted">
                     <th className="px-4 py-2 font-semibold">Capability</th>
                     <th className="px-3 py-2 font-semibold">Lead</th>
                     <th className="px-3 py-2 font-semibold">Contributor</th>
@@ -390,7 +390,7 @@ export default function PeoplePage() {
 
           <Card className="p-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] bg-confirmed/10 text-confirmed">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
@@ -419,7 +419,7 @@ export default function PeoplePage() {
             />
 
             {!isLead ? (
-              <div className="mt-4 rounded-lg border border-dashed border-line-strong bg-slate-50/60 p-4">
+              <div className="mt-4 border-t border-line pt-3.5">
                 <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-soft">
                   <LockKeyhole className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                   Read-only view
@@ -515,7 +515,7 @@ export default function PeoplePage() {
                   </Field>
                 </div>
 
-                <div className="rounded-lg border border-line bg-slate-50/60 p-3">
+                <div className="border-t border-line pt-3">
                   <p className="mb-1 text-[11.5px] font-semibold text-ink-soft">Approval policy</p>
                   <label className="flex cursor-pointer items-start gap-2.5">
                     <input
@@ -524,7 +524,7 @@ export default function PeoplePage() {
                       onChange={(event) =>
                         setForm({ ...form, requireSeparateApprover: event.target.checked })
                       }
-                      className="mt-0.5 h-3.5 w-3.5 rounded text-brand-700 focus:ring-brand-200"
+                      className="mt-0.5 h-3.5 w-3.5 rounded-[2px] text-brand-700 focus:ring-brand-200"
                     />
                     <span>
                       <span className="block text-[12px] text-ink-soft">
@@ -538,9 +538,9 @@ export default function PeoplePage() {
                   </label>
                 </div>
 
-                <div className="rounded-lg border border-line bg-slate-50/60 p-3">
+                <div className="border-t border-line pt-3">
                   <p className="mb-2.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
-                    <CalendarClock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                    <CalendarClock className="h-3.5 w-3.5 text-inferred" aria-hidden="true" />
                     Transition context
                   </p>
                   <div className="space-y-3">
@@ -626,16 +626,16 @@ export default function PeoplePage() {
             <SectionHeading eyebrow="How access works" title="Fail closed by default" />
             <ul className="mt-3 space-y-2.5 text-[11.5px] leading-5 text-ink-muted">
               <li className="flex gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-brand-500" />
                 A claim is visible only when every citation behind it resolves to a source you may
                 read.
               </li>
               <li className="flex gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-brand-500" />
                 Restricted sources are filtered out of lists, counts and searches — not greyed out.
               </li>
               <li className="flex gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 bg-brand-500" />
                 Every evidence open is audited, including the document you viewed and when.
               </li>
             </ul>
@@ -683,14 +683,14 @@ export default function PeoplePage() {
           </Field>
           {lookup && (
             <p
-              className={`rounded-lg border px-2.5 py-2 text-[11px] leading-4 ${
+              className={`border-l-2 px-2.5 py-2 text-[11px] leading-4 ${
                 lookup.isMember
-                  ? 'border-line bg-paper text-ink-muted'
+                  ? 'border-l-line-strong bg-paper text-ink-muted'
                   : !lookup.found
-                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                    ? 'border-l-inferred bg-inferred/10 text-inferred'
                     : !lookup.emailVerified
-                      ? 'border-amber-200 bg-amber-50 text-amber-800'
-                      : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      ? 'border-l-inferred bg-inferred/10 text-inferred'
+                      : 'border-l-confirmed bg-confirmed/10 text-confirmed'
               }`}
             >
               {lookup.isMember
@@ -698,21 +698,19 @@ export default function PeoplePage() {
                 : !lookup.found
                   ? 'No Threadline account uses this address yet. Ask them to register first.'
                   : !lookup.emailVerified && lookup.mailConfigured === false
-                    ? `${lookup.name} has not confirmed ${lookup.email} yet, and this deployment has no mail transport, so no link was sent. Ask the operator to set MAIL_PROVIDER and RESEND_API_KEY.`
+                    ? `${lookup.name} has not confirmed ${lookup.email} yet, and this deployment has no mail transport, so no link was sent. Ask the operator to configure Brevo or Resend mail delivery.`
                     : !lookup.emailVerified
                       ? `${lookup.name} has not confirmed ${lookup.email} yet. Ask them to open the verification link before you add them.`
                     : `${lookup.name} has confirmed ${lookup.email}. Ready to add.`}
             </p>
           )}
           <Field label="Role" htmlFor="invite-role">
-            <div className="space-y-1.5">
+            <div className="divide-y divide-line border-y border-line">
               {ROLE_CHOICES.map((choice) => (
                 <label
                   key={choice.value}
-                  className={`flex cursor-pointer gap-2.5 rounded-lg border p-2.5 transition ${
-                    invite.role === choice.value
-                      ? 'border-brand-300 bg-brand-50/60 ring-1 ring-brand-200'
-                      : 'border-line bg-white hover:border-brand-200'
+                  className={`flex cursor-pointer gap-2.5 px-2 py-2.5 transition ${
+                    invite.role === choice.value ? 'bg-brand-50' : 'hover:bg-paper'
                   }`}
                 >
                   <input
@@ -770,7 +768,7 @@ export default function PeoplePage() {
         }
       >
         {removing && (
-          <div className="flex items-center gap-3 rounded-lg border border-line bg-slate-50 p-3">
+          <div className="flex items-center gap-3 border-b border-line pb-3">
             <Avatar name={removing.name || removing.email} size="md" />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold">{removing.name || removing.email}</p>

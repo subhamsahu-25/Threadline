@@ -20,7 +20,6 @@ import {
   Avatar,
   Badge,
   Button,
-  Card,
   EmptyState,
   ErrorState,
   Field,
@@ -44,60 +43,54 @@ const EMPTY_FORM = {
   context: '',
 };
 
-function ProjectCard({ project }) {
+function ProjectRow({ project }) {
   const departure = daysUntil(project.transition?.plannedDepartureAt);
   return (
     <Link
       to={`/projects/${project.id}`}
-      className="group relative flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition duration-150 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift focus-visible:-translate-y-0.5"
+      className="group grid gap-3 border-b border-line px-4 py-4 transition hover:bg-brand-50 sm:grid-cols-[minmax(0,1fr)_200px_150px_28px] sm:items-center sm:gap-6"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-7 items-center rounded-md bg-brand-900 px-2 font-mono text-[10.5px] font-semibold tracking-wide text-white">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex h-6 items-center rounded-[2px] bg-brand-900 px-1.5 font-mono text-[10px] font-semibold tracking-wide text-surface">
             {project.key}
           </span>
+          <h2 className="font-display text-[19px] font-semibold leading-6 tracking-[-0.015em]">
+            {project.name}
+          </h2>
           {project.incoming ? (
             <Badge tone="green">Incoming recipient</Badge>
           ) : (
             <RoleBadge role={project.role} />
           )}
         </div>
-        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-line bg-white text-ink-faint transition group-hover:border-brand-200 group-hover:text-brand-700">
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </span>
+        <p className="mt-1 line-clamp-1 max-w-[70ch] text-[12.5px] leading-5 text-ink-muted">
+          {project.description || 'No project description yet.'}
+        </p>
       </div>
 
-      <h2 className="mt-3 font-display text-[18px] font-semibold leading-6 tracking-[-0.015em]">
-        {project.name}
-      </h2>
-      <p className="mt-1.5 line-clamp-2 min-h-[40px] text-[12.5px] leading-5 text-ink-muted">
-        {project.description || 'No project description yet.'}
-      </p>
-
-      {project.transition?.outgoingName ? (
-        <div className="mt-4 rounded-lg border border-line bg-slate-50/80 px-3 py-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-soft">
-            <CalendarClock className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-            {project.transition.outgoingName} is rotating off
-          </div>
-          <div className="mt-0.5 flex items-center justify-between gap-2">
-            <span className="text-[10.5px] text-ink-muted">
+      <div className="text-[11.5px] leading-5">
+        {project.transition?.outgoingName ? (
+          <>
+            <p className="flex items-center gap-1.5 font-semibold text-ink-soft">
+              <CalendarClock className="h-3.5 w-3.5 text-inferred" aria-hidden="true" />
+              {project.transition.outgoingName}
+            </p>
+            <p className="mt-0.5 flex items-center gap-2 text-ink-muted">
               {formatDate(project.transition.plannedDepartureAt)}
-            </span>
-            {departure !== null && (
-              <Badge tone={departure <= 7 ? 'red' : 'amber'}>
-                {departure >= 0 ? `T-${departure} days` : `${Math.abs(departure)}d overdue`}
-              </Badge>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4 rounded-lg border border-dashed border-line px-3 py-2.5 text-[10.5px] text-ink-faint">
-          No transition scheduled
-        </div>
-      )}
+              {departure !== null && (
+                <Badge tone={departure <= 7 ? 'red' : 'amber'}>
+                  {departure >= 0 ? `T-${departure}d` : `${Math.abs(departure)}d over`}
+                </Badge>
+              )}
+            </p>
+          </>
+        ) : (
+          <p className="text-[11.5px] text-ink-faint">No transition scheduled</p>
+        )}
+      </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3">
+      <div>
         <div className="flex items-center gap-2">
           <div className="flex -space-x-1.5">
             {project.members.slice(0, 3).map((member) => (
@@ -105,19 +98,23 @@ function ProjectCard({ project }) {
                 key={member.userId}
                 name={member.name || member.email}
                 size="xs"
-                className="ring-2 ring-white"
+                className="outline outline-2 outline-surface"
               />
             ))}
           </div>
-          <span className="text-[10.5px] text-ink-muted">
+          <span className="text-[11px] text-ink-muted">
             {project.members.length} {project.members.length === 1 ? 'member' : 'members'}
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 text-[10.5px] text-ink-faint">
+        <span className="mt-1 inline-flex items-center gap-1 font-mono text-[9.5px] text-ink-faint">
           <CalendarDays className="h-3 w-3" aria-hidden="true" />
           {formatRelative(project.updatedAt)}
         </span>
       </div>
+
+      <span className="hidden h-7 w-7 items-center justify-center rounded-[2px] border border-line bg-surface text-ink-faint transition group-hover:border-brand-500 group-hover:text-brand-700 sm:flex">
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      </span>
     </Link>
   );
 }
@@ -219,21 +216,18 @@ export default function ProjectsPage() {
           </Button>
         }
       >
-        <div className="mt-6 grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
+        <div className="mt-6 grid max-w-xl grid-cols-3 gap-3">
           {[
             { label: 'Projects', value: projects.length, icon: Layers },
             { label: 'Active transitions', value: totals.transitions, icon: Waypoints },
             { label: 'People', value: totals.people, icon: Users },
           ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-card border border-line bg-white/80 px-3.5 py-3 shadow-sm"
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+            <div key={stat.label} className="border-t border-line-strong pt-2.5">
+              <div className="flex items-center gap-1.5 font-mono text-[9px] font-medium uppercase tracking-[0.12em] text-ink-muted">
                 <stat.icon className="h-3 w-3" aria-hidden="true" />
                 {stat.label}
               </div>
-              <p className="mt-1 font-display text-[22px] font-semibold leading-none">{stat.value}</p>
+              <p className="mt-1 font-display text-[26px] font-semibold leading-none">{stat.value}</p>
             </div>
           ))}
         </div>
@@ -282,49 +276,59 @@ export default function ProjectsPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((project) => (
-            <ProjectCard key={project.id} project={project} />
-          ))}
+        <div className="border border-line bg-surface">
+          <div className="hidden border-b border-line bg-paper px-4 py-2 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted sm:grid sm:grid-cols-[minmax(0,1fr)_200px_150px_28px] sm:gap-6">
+            <span>Project</span>
+            <span>Transition</span>
+            <span>Team</span>
+            <span />
+          </div>
+          <div className="border-t-2 border-brand-900">
+            {filtered.map((project) => (
+              <ProjectRow key={project.id} project={project} />
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line-strong bg-white/40 px-5 text-center transition hover:border-brand-300 hover:bg-brand-50/40"
+            className="flex w-full items-center gap-3 px-4 py-4 text-left transition hover:bg-brand-50"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-white text-ink-muted shadow-sm">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-line-strong text-ink-muted">
               <FolderPlus className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span className="text-[13px] font-semibold">Start a new project</span>
-            <span className="max-w-[220px] text-[11px] leading-4 text-ink-muted">
-              You become the project lead and can invite contributors and observers.
+            <span>
+              <span className="block text-[13px] font-semibold">Start a new project</span>
+              <span className="block text-[11.5px] text-ink-muted">
+                You become the project lead and can invite contributors and observers.
+              </span>
             </span>
           </button>
         </div>
       )}
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-3">
+      <ol className="mt-8 border-t-2 border-brand-900">
         {[
           {
-            title: '1 · Ingest',
+            title: '01 · Ingest',
             body: 'Upload documents or connect a repository. Each source carries its own visibility and sensitivity.',
           },
           {
-            title: '2 · Reconstruct',
+            title: '02 · Reconstruct',
             body: 'The pipeline extracts decisions, tasks, risks and questions, then verifies every quote against the source text.',
           },
           {
-            title: '3 · Hand over',
+            title: '03 · Hand over',
             body: 'Authors review items, leads approve, and recipients see only what they are authorized to read.',
           },
         ].map((step) => (
-          <Card key={step.title} className="p-4">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-brand-700">
+          <li key={step.title} className="grid gap-1 border-b border-line py-3.5 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-6">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-brand-700">
               {step.title}
             </p>
-            <p className="mt-1.5 text-[11.5px] leading-5 text-ink-muted">{step.body}</p>
-          </Card>
+            <p className="max-w-[68ch] text-[12.5px] leading-5 text-ink-muted">{step.body}</p>
+          </li>
         ))}
-      </div>
+      </ol>
 
       <Modal
         open={modalOpen}
@@ -363,7 +367,7 @@ export default function ProjectsPage() {
                 }
                 placeholder="ATLAS"
                 required
-                pattern="[A-Za-z0-9-]{2,16}"
+                pattern="[A-Za-z0-9\-]{2,16}"
               />
             </Field>
             <Field label="Project name" htmlFor="project-name" required>
@@ -409,8 +413,8 @@ export default function ProjectsPage() {
             </Field>
           </div>
 
-          <div className="rounded-lg border border-line bg-slate-50/60 p-3.5">
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+          <div className="border-t border-line pt-3.5">
+            <p className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
               Handover transition (optional)
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -456,7 +460,7 @@ export default function ProjectsPage() {
               </button>
             </div>
             {invites.length === 0 ? (
-              <p className="rounded-md border border-dashed border-line px-3 py-2.5 text-[11.5px] text-ink-muted">
+              <p className="border-l-2 border-l-line-strong pl-3 text-[11.5px] leading-5 text-ink-muted">
                 You can invite people now or add them later from People &amp; settings.
               </p>
             ) : (
@@ -496,7 +500,7 @@ export default function ProjectsPage() {
           </div>
 
           {error && (
-            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-700">
+            <p role="alert" className="border-l-2 border-l-critical bg-[#fbf1ee] px-3 py-2 text-[12px] leading-5 text-critical">
               {error}
             </p>
           )}

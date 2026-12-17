@@ -33,7 +33,7 @@ export default function VisibilityFields({ visibility, onChange, members = [], c
   };
 
   return (
-    <div className={compact ? '' : 'rounded-lg border border-line bg-slate-50/60 p-3.5'}>
+    <div className={compact ? '' : 'border-t border-line pt-3.5'}>
       <Field
         label="Who can read this source?"
         hint="Visibility is evaluated for every claim and handover item at read time."
@@ -54,20 +54,20 @@ export default function VisibilityFields({ visibility, onChange, members = [], c
             {['lead', 'contributor', 'observer'].map((role) => (
               <label
                 key={role}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-white px-2.5 py-1.5 text-[11.5px] text-ink-soft"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-[2px] border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-ink-soft"
               >
                 <input
                   type="checkbox"
                   checked={(visibility.roles || []).includes(role)}
                   onChange={() => toggleRole(role)}
-                  className="h-3.5 w-3.5 rounded border-line-strong text-brand-700 focus:ring-brand-200"
+                  className="h-3.5 w-3.5 rounded-[2px] border-line-strong text-brand-700 focus:ring-brand-200"
                 />
                 {titleCase(role)}
               </label>
             ))}
           </div>
           {(visibility.roles || []).length === 0 && (
-            <p className="mt-1.5 text-[11px] text-amber-700">Choose at least one role.</p>
+            <p className="mt-1.5 text-[11px] text-inferred">Choose at least one role.</p>
           )}
         </fieldset>
       )}
@@ -79,13 +79,13 @@ export default function VisibilityFields({ visibility, onChange, members = [], c
             {members.map((member) => (
               <label
                 key={member.userId}
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-[11.5px] text-ink-soft"
+                className="flex cursor-pointer items-center gap-2 rounded-[2px] border border-line bg-surface px-2.5 py-1.5 text-[11.5px] text-ink-soft"
               >
                 <input
                   type="checkbox"
                   checked={(visibility.users || []).includes(member.userId)}
                   onChange={() => toggleUser(member.userId)}
-                  className="h-3.5 w-3.5 rounded border-line-strong text-brand-700 focus:ring-brand-200"
+                  className="h-3.5 w-3.5 rounded-[2px] border-line-strong text-brand-700 focus:ring-brand-200"
                 />
                 <span className="min-w-0 flex-1 truncate">{member.name || member.email}</span>
                 <span className="font-mono text-[9px] uppercase text-ink-faint">{member.role}</span>
@@ -93,7 +93,7 @@ export default function VisibilityFields({ visibility, onChange, members = [], c
             ))}
           </div>
           {(visibility.users || []).length === 0 && (
-            <p className="mt-1.5 text-[11px] text-amber-700">Choose at least one person.</p>
+            <p className="mt-1.5 text-[11px] text-inferred">Choose at least one person.</p>
           )}
         </fieldset>
       )}

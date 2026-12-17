@@ -36,10 +36,12 @@ const KIND_LABEL = {
   missing_owner: 'Missing owner',
   conflict: 'Conflicting decisions',
   open_question: 'Open question',
+  recipient_question: 'Incoming question',
 };
 
 const STATUS_TONE = {
   open: 'amber',
+  answering: 'amber',
   answered: 'green',
   declined: 'slate',
   closed: 'slate',
@@ -175,10 +177,10 @@ function AnswerForm({ clarification, onAnswered }) {
               key={option}
               type="button"
               onClick={() => setAnswer(option)}
-              className={`inline-flex max-w-full items-center rounded-md border px-2 py-1 text-left text-[10.5px] leading-4 transition ${
+              className={`inline-flex max-w-full items-center rounded-[2px] border px-2 py-1 text-left text-[10.5px] leading-4 transition ${
                 answer === option
                   ? 'border-brand-300 bg-brand-50 text-brand-800'
-                  : 'border-line bg-white text-ink-muted hover:border-brand-200 hover:text-brand-800'
+                  : 'border-line bg-surface text-ink-muted hover:border-brand-200 hover:text-brand-800'
               }`}
             >
               <span className="truncate">{option}</span>
@@ -203,13 +205,13 @@ function AnswerForm({ clarification, onAnswered }) {
         />
       </Field>
       {ownerMatch && (
-        <p className="mt-1.5 flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800">
+        <p className="mt-1.5 flex items-center gap-1.5 border-l-2 border-l-confirmed bg-confirmed/10 px-2.5 py-1.5 text-[11px] text-confirmed">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           This will make {ownerMatch} the owner and create person-confirmed evidence.
         </p>
       )}
       {ownerMismatch && (
-        <p className="mt-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">
+        <p className="mt-1.5 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5 text-[11px] leading-4 text-inferred">
           Type a lead or contributor’s exact name, or their email, so this answer can be linked to
           that person. Other answers are rejected.
         </p>
@@ -248,16 +250,79 @@ function AnswerForm({ clarification, onAnswered }) {
         </span>
       </div>
       {dictationError && (
-        <p role="alert" className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+        <p role="alert" className="mt-2 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5 text-[11px] text-inferred">
           {dictationError}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">
+        <p role="alert" className="mt-2 border-l-2 border-l-critical bg-critical/10 px-2.5 py-1.5 text-[11px] text-critical">
           {error}
         </p>
       )}
     </div>
+  );
+}
+
+function RecipientQuestionCard({ candidate, busy, onAsk }) {
+  const [prompt, setPrompt] = useState('');
+  const asked = Boolean(candidate.clarificationId);
+  const statement = candidate.claim?.statement || candidate.prompt;
+
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {candidate.claim?.type && <TypeBadge type={candidate.claim.type} />}
+        <Badge tone="violet">{kindLabel(candidate.kind)}</Badge>
+        {candidate.claim?.status && <Badge tone="slate">{candidate.claim.status}</Badge>}
+        {asked && <Badge tone="amber">Question open</Badge>}
+        <span className="ml-auto font-mono text-[9.5px] uppercase tracking-wider text-ink-faint">
+          #{String(candidate.claimId).slice(-6)}
+        </span>
+      </div>
+      <p className="mt-2 text-[13px] font-medium leading-6 text-ink">{statement}</p>
+      {candidate.claim?.ownerName && (
+        <p className="mt-1 text-[10.5px] text-ink-muted">
+          Recorded owner: {candidate.claim.ownerName}
+        </p>
+      )}
+      {asked ? (
+        <p className="mt-3 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5 text-[11px] leading-4 text-inferred">
+          You already have an open question about this item. Its reply appears in your questions
+          below.
+        </p>
+      ) : (
+        <div className="mt-3 border-t border-line pt-3">
+          <Field label="Your question" htmlFor={`ask-${candidate.claimId}`}>
+            <Textarea
+              id={`ask-${candidate.claimId}`}
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder="What would you like to know about this item?"
+            />
+          </Field>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              icon={MessageSquareText}
+              loading={busy}
+              disabled={!prompt.trim() || busy || !candidate.askable}
+              onClick={async () => {
+                const sent = await onAsk(candidate, prompt.trim());
+                if (sent) setPrompt('');
+              }}
+            >
+              Send question
+            </Button>
+            <span className="text-[10px] text-ink-muted">
+              Goes to the project lead and departing member. The answer becomes person-confirmed
+              evidence you can read.
+            </span>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -274,6 +339,7 @@ export default function QuestionsPage() {
   const [declineNote, setDeclineNote] = useState('');
   const [declineError, setDeclineError] = useState('');
 
+  const incoming = Boolean(project.incoming);
   const canAsk = project.canContribute;
 
   const loadMine = useCallback(async () => {
@@ -305,7 +371,7 @@ export default function QuestionsPage() {
   }, [canAsk, projectId]);
 
   const loadCandidates = useCallback(async () => {
-    if (!canAsk) {
+    if (!canAsk && !incoming) {
       setCandidates({ loading: false, error: null, data: null });
       return;
     }
@@ -315,7 +381,7 @@ export default function QuestionsPage() {
     } catch (err) {
       setCandidates({ loading: false, error: err, data: null });
     }
-  }, [canAsk, projectId]);
+  }, [canAsk, incoming, projectId]);
 
   const reloadAll = useCallback(async () => {
     await Promise.all([loadMine(), loadTeam(), loadCandidates()]);
@@ -326,10 +392,20 @@ export default function QuestionsPage() {
   }, [reloadAll]);
 
   const forMe = useMemo(
-    () => mine.data.filter((entry) => String(entry.askedOf) === String(user.id)),
-    [mine.data, user.id],
+    () =>
+      mine.data.filter((entry) => {
+        if (String(entry.askedOf) === String(user.id)) return true;
+        if (entry.kind !== 'recipient_question') return false;
+        if ((entry.answerers || []).some((id) => String(id) === String(user.id))) return true;
+        return project.role === 'lead';
+      }),
+    [mine.data, user.id, project.role],
   );
   const openForMe = forMe.filter((entry) => entry.status === 'open');
+  const myAsked = useMemo(
+    () => mine.data.filter((entry) => String(entry.askedBy) === String(user.id)),
+    [mine.data, user.id],
+  );
 
   const ask = async (candidate, askForAll = false) => {
     setBusy(candidate?.id || 'all');
@@ -355,6 +431,24 @@ export default function QuestionsPage() {
     }
   };
 
+  const askRecipient = async (candidate, prompt) => {
+    setBusy(candidate.id);
+    try {
+      await api.post(`/api/projects/${projectId}/clarifications`, {
+        claimIds: [candidate.claimId],
+        prompt,
+      });
+      toast.success('Question sent to the project lead and departing member.');
+      await reloadAll();
+      return true;
+    } catch (err) {
+      toast.error(errorMessage(err));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const decline = async () => {
     if (!declineTarget) return;
     setDeclineError('');
@@ -363,7 +457,11 @@ export default function QuestionsPage() {
       await api.post(`/api/clarifications/${declineTarget.id}/decline`, {
         note: declineNote.trim() || undefined,
       });
-      toast.success('Question declined. The gap stays flagged in the project record.');
+      toast.success(
+        declineTarget.kind === 'recipient_question'
+          ? 'Question declined. The asker can see that it was declined.'
+          : 'Question declined. The gap stays flagged in the project record.',
+      );
       setDeclineTarget(null);
       setDeclineNote('');
       await reloadAll();
@@ -410,14 +508,20 @@ export default function QuestionsPage() {
   const answeredCount = team.data.filter((entry) => entry.status === 'answered').length;
   const declinedCount = team.data.filter((entry) => entry.status === 'declined').length;
 
-  const loading = mine.loading && team.loading && candidates.loading;
+  const loading = incoming
+    ? mine.loading || candidates.loading
+    : mine.loading && team.loading && candidates.loading;
 
   return (
     <div>
       <PageHeader
-        eyebrow={`${project.key} · Missing details`}
+        eyebrow={incoming ? `${project.key} · Shared handover` : `${project.key} · Missing details`}
         title="Questions"
-        description="Ask the departing member what the sources never recorded. Their answers become person-confirmed evidence — labelled as such, never blended into extracted facts."
+        description={
+          incoming
+            ? 'Ask about any item in the handover shared with you. The project lead and departing member both receive it, and the answer is saved as person-confirmed evidence.'
+            : 'Ask the departing member what the sources never recorded. Their answers become person-confirmed evidence — labelled as such, never blended into extracted facts.'
+        }
         actions={
           canAsk && stillAsky.length > 0 ? (
             <div className="flex flex-wrap gap-2">
@@ -453,7 +557,13 @@ export default function QuestionsPage() {
               <SectionHeading
                 eyebrow="For you"
                 title={`Questions for you (${openForMe.length})`}
-                description={`Asked by ${project.name} because only you can settle them before you leave.`}
+                description={
+                  incoming
+                    ? 'Answer from what you know. Your reply is saved as person-confirmed evidence.'
+                    : openForMe.some((entry) => entry.kind === 'recipient_question')
+                      ? `Incoming-member questions go to the project lead and departing member. Answer from what you know — your reply becomes person-confirmed evidence.`
+                      : `Asked by ${project.name} because only you can settle them before you leave.`
+                }
                 action={<Badge tone="amber" dot>Needs your answer</Badge>}
               />
               <div className="mt-3 space-y-2.5">
@@ -478,7 +588,7 @@ export default function QuestionsPage() {
                           setDeclineNote('');
                           setDeclineError('');
                         }}
-                        className="text-[10.5px] font-medium text-ink-muted hover:text-red-700"
+                        className="text-[10.5px] font-medium text-ink-muted hover:text-critical"
                       >
                         Can't answer this
                       </button>
@@ -487,6 +597,112 @@ export default function QuestionsPage() {
                 ))}
               </div>
             </section>
+          )}
+
+          {incoming && (
+            <>
+              <section>
+                <SectionHeading
+                  eyebrow="Shared handover"
+                  title="Ask about an item"
+                  description={
+                    outgoing
+                      ? `Choose any item shared with you. Your question goes to the project lead and ${outgoing.name}.`
+                      : 'Choose any item shared with you. Your question goes to the project lead and departing member.'
+                  }
+                />
+                {candidates.loading ? (
+                  <LoadingBlock rows={2} className="mt-3" />
+                ) : candidates.error ? (
+                  <div className="mt-3">
+                    <ErrorState
+                      title="Could not load the shared items"
+                      error={candidates.error}
+                      onRetry={() => loadCandidates()}
+                    />
+                  </div>
+                ) : candidateList.length === 0 ? (
+                  <EmptyState
+                    className="mt-3"
+                    icon={MessageSquareText}
+                    title="Nothing to ask about yet"
+                    description="Questions open up once a handover with at least one approved item is shared with you. Those items appear here."
+                  />
+                ) : (
+                  <div className="mt-3 space-y-2.5">
+                    {candidateList.map((candidate) => (
+                      <RecipientQuestionCard
+                        key={candidate.id}
+                        candidate={candidate}
+                        busy={busy === candidate.id}
+                        onAsk={askRecipient}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <SectionHeading
+                  eyebrow="Your questions"
+                  title="Asked by you"
+                  description="The project lead and departing member can answer. Replies appear here and as person-confirmed evidence in your handover."
+                />
+                {mine.error ? (
+                  <div className="mt-3">
+                    <ErrorState
+                      title="Could not load your questions"
+                      error={mine.error}
+                      onRetry={() => loadMine()}
+                    />
+                  </div>
+                ) : myAsked.length === 0 ? (
+                  <Card className="mt-3 flex items-start gap-2.5 p-4 text-[11.5px] leading-5 text-ink-muted">
+                    <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                    <p>You have not asked anything yet. Pick an item above to send a question.</p>
+                  </Card>
+                ) : (
+                  <div className="mt-3 divide-y divide-line overflow-hidden rounded-[2px] border border-line bg-surface">
+                    {myAsked.map((entry) => (
+                      <div key={entry.id} className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={STATUS_TONE[entry.status] || 'slate'} dot>
+                            {entry.status}
+                          </Badge>
+                          <Badge tone="violet">{kindLabel(entry.kind)}</Badge>
+                          <span className="ml-auto font-mono text-[9.5px] text-ink-faint">
+                            {formatDateTime(entry.createdAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-[12px] font-medium leading-5 text-ink">
+                          {entry.prompt}
+                        </p>
+                        {entry.status === 'answered' && (
+                          <div className="mt-2 border-l-2 border-l-brand-600 bg-brand-50 px-2.5 py-1.5">
+                            <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-brand-700">
+                              <BadgeCheck className="h-3 w-3" aria-hidden="true" /> Person-confirmed
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] leading-4 text-ink-soft">
+                              {entry.answer}
+                            </p>
+                            <p className="mt-0.5 font-mono text-[9.5px] text-ink-faint">
+                              {entry.answeredByName || entry.askedOfName || 'A teammate'}
+                              {entry.answeredAt ? ` · ${formatDateTime(entry.answeredAt)}` : ''}
+                            </p>
+                          </div>
+                        )}
+                        {entry.status === 'declined' && (
+                          <p className="mt-1.5 text-[11px] leading-4 text-ink-muted">
+                            Declined{entry.declineNote ? `: ${entry.declineNote}` : ' without a note'}.
+                            The project team can see that it was declined.
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </>
           )}
 
           {canAsk && (
@@ -529,7 +745,7 @@ export default function QuestionsPage() {
                 />
               ) : candidateList.length === 0 ? (
                 <Card className="mt-3 p-5 text-center">
-                  <CheckCircle2 className="mx-auto h-6 w-6 text-emerald-600" aria-hidden="true" />
+                  <CheckCircle2 className="mx-auto h-6 w-6 text-confirmed" aria-hidden="true" />
                   <p className="mt-2 text-[13px] font-semibold">No gaps to ask about</p>
                   <p className="mt-1 text-[11.5px] text-ink-muted">
                     There are no ownership gaps, conflicting decisions or open questions the
@@ -579,11 +795,11 @@ export default function QuestionsPage() {
                           {candidate.prompt}
                         </p>
                         {candidate.kind === 'conflict' && candidate.statements?.length > 0 && (
-                          <ul className="mt-1.5 space-y-1">
+                          <ul className="mt-2 space-y-1.5">
                             {candidate.statements.map((statement, index) => (
                               <li
                                 key={statement.claimId}
-                                className="rounded-md border border-line bg-slate-50 px-2.5 py-1.5 text-[11px] leading-4 text-ink-muted"
+                                className="border-l-2 border-l-line-strong pl-2.5 text-[11px] leading-4 text-ink-muted"
                               >
                                 <span className="mr-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-ink-faint">
                                   {String.fromCharCode(65 + index)}
@@ -648,7 +864,7 @@ export default function QuestionsPage() {
                   </p>
                 </Card>
               ) : (
-                <div className="mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-white shadow-card">
+                <div className="mt-3 divide-y divide-line overflow-hidden rounded-[2px] border border-line bg-surface">
                   {team.data.map((entry) => (
                     <div key={entry.id} className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -667,13 +883,13 @@ export default function QuestionsPage() {
                         {entry.prompt}
                       </p>
                       {entry.status === 'answered' && (
-                        <div className="mt-2 rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1.5">
-                          <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-violet-800">
+                        <div className="mt-2 border-l-2 border-l-brand-600 bg-brand-50 px-2.5 py-1.5">
+                          <p className="flex items-center gap-1 font-mono text-[9px] uppercase tracking-wider text-brand-700">
                             <BadgeCheck className="h-3 w-3" aria-hidden="true" /> Person-confirmed
                           </p>
                           <p className="mt-0.5 text-[11.5px] leading-4 text-ink-soft">{entry.answer}</p>
                           <p className="mt-0.5 font-mono text-[9.5px] text-ink-faint">
-                            {entry.askedOfName || 'Departing member'}
+                            {entry.answeredByName || entry.askedOfName || 'Departing member'}
                             {entry.answeredAt ? ` · ${formatDateTime(entry.answeredAt)}` : ''}
                           </p>
                         </div>
@@ -681,7 +897,9 @@ export default function QuestionsPage() {
                       {entry.status === 'declined' && (
                         <p className="mt-1.5 text-[11px] leading-4 text-ink-muted">
                           Declined{entry.declineNote ? `: ${entry.declineNote}` : ' without a note'}.
-                          The underlying gap stays flagged.
+                          {entry.kind === 'recipient_question'
+                            ? ' The asker sees that it was declined.'
+                            : ' The underlying gap stays flagged.'}
                         </p>
                       )}
                     </div>
@@ -691,7 +909,7 @@ export default function QuestionsPage() {
             </section>
           )}
 
-          {!canAsk && forMe.length === 0 && (
+          {!canAsk && !incoming && forMe.length === 0 && (
             <EmptyState
               icon={Sparkles}
               title="Nothing waiting on you"
@@ -705,7 +923,11 @@ export default function QuestionsPage() {
         open={Boolean(declineTarget)}
         onClose={() => setDeclineTarget(null)}
         title="Decline this question"
-        description="The gap stays flagged in the project record so a lead can follow up another way."
+        description={
+          declineTarget?.kind === 'recipient_question'
+            ? 'The asker and project team can see that you declined this question.'
+            : 'The gap stays flagged in the project record so a lead can follow up another way.'
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setDeclineTarget(null)}>
@@ -728,7 +950,7 @@ export default function QuestionsPage() {
           />
         </Field>
         {declineError && (
-          <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
+          <p role="alert" className="mt-2 border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[11.5px] text-critical">
             {declineError}
           </p>
         )}

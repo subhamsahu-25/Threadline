@@ -30,11 +30,12 @@ vi.mock('../src/services/ai/extract.js', async (importOriginal) => {
   };
 });
 
-import { AuditEvent, Claim, Document, Project, Source, User } from '../src/models/index.js';
+import { AuditEvent, Claim, Document, Job, Project, Source, User } from '../src/models/index.js';
 import { processSourceJob } from '../src/services/ingest/index.js';
 import {
   configureQueue,
   enqueue,
+  recoverDurableJobs,
   resetQueueForTests,
   setJobHandler,
   whenIdle,
@@ -114,9 +115,10 @@ describe('timed-out ingest runs are cancelled and fenced', () => {
     setJobHandler((job) => processSourceJob(job));
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     control.gate = null;
     control.release = null;
+    await Job.deleteMany({});
   });
 
   it('stops extracting between chunks once the run is aborted', async () => {
@@ -206,6 +208,39 @@ describe('timed-out ingest runs are cancelled and fenced', () => {
     expect(
       await AuditEvent.countDocuments({ action: 'source.ingested', targetId: source._id }),
     ).toBe(1);
+  });
+
+  it('finishes a source left processing by an abandoned durable job', async () => {
+    const { source, documents } = await fixture();
+    await Source.updateOne(
+      { _id: source._id },
+      {
+        $set: {
+          status: 'processing',
+          statusMessage: 'Collecting and reading source documents',
+          ingestRunId: 'abandoned-run',
+        },
+      },
+    );
+    await Job.create({
+      _id: 'job-interrupted-ingest',
+      name: 'ingest_source',
+      key: `ingest_source:${source._id}`,
+      payload: { sourceId: String(source._id), documents },
+      status: 'running',
+      attempts: 1,
+      leaseUntil: new Date(Date.now() - 60_000),
+    });
+    configureQueue({ concurrency: 1, maxAttempts: 2, jobTimeoutMs: 30_000 });
+    control.gate = null;
+
+    expect(await recoverDurableJobs()).toBe(1);
+    await whenIdle({ timeoutMs: 10_000 });
+
+    const done = await Source.findById(source._id);
+    expect(done.status).toBe('ready');
+    expect(done.ingestRunId).toBeFalsy();
+    expect(await Claim.countDocuments({ source: source._id, retiredAt: null })).toBeGreaterThan(0);
   });
 
   it('only the run that holds the source token may commit', async () => {

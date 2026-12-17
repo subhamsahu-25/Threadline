@@ -37,9 +37,8 @@ test('a lead uploads a markdown file and watches it become readable', async ({ p
   await addBillingRunbook(page);
 
   const card = page
-    .locator('div.rounded-card', {
-      has: page.getByRole('heading', { name: 'billing-runbook.md', exact: true }),
-    })
+    .getByTestId('source-card')
+    .filter({ has: page.getByRole('heading', { name: 'billing-runbook.md', exact: true }) })
     .first();
   await expect(card).toBeVisible();
   await expect(card.getByText('Ready', { exact: true })).toBeVisible({ timeout: 120_000 });

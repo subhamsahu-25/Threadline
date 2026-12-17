@@ -716,7 +716,7 @@ auditEventSchema.index({ project: 1, createdAt: -1 });
 export const AuditEvent = mongoose.model('AuditEvent', auditEventSchema);
 
 export const CLARIFICATION_STATUSES = ['open', 'answering', 'answered', 'declined', 'closed'];
-export const CLARIFICATION_KINDS = ['missing_owner', 'open_question', 'conflict'];
+export const CLARIFICATION_KINDS = ['missing_owner', 'open_question', 'conflict', 'recipient_question'];
 
 const clarificationSchema = new Schema(
   {
@@ -734,6 +734,8 @@ const clarificationSchema = new Schema(
     askedByName: String,
     askedOf: { type: Schema.Types.ObjectId, ref: 'User' },
     askedOfName: String,
+    handover: { type: Schema.Types.ObjectId, ref: 'Handover' },
+    answerers: { type: [Schema.Types.ObjectId], ref: 'User', default: [] },
     answerOptions: { type: [String], default: [] },
     // Index-aligned with answerOptions. Conflict options quote other claims,
     // so purge and visibility checks need every claim an option came from,
@@ -747,7 +749,11 @@ const clarificationSchema = new Schema(
     answerRef: { type: Schema.Types.ObjectId, ref: 'Clarification' },
     resultClaim: { type: Schema.Types.ObjectId, ref: 'Claim' },
     answeredAt: Date,
+    answeredBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    answeredByName: String,
     declinedAt: Date,
+    declinedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    declinedByName: String,
     declineNote: String,
     closedAt: Date,
   },
@@ -756,6 +762,7 @@ const clarificationSchema = new Schema(
 
 clarificationSchema.index({ project: 1, status: 1, createdAt: -1 });
 clarificationSchema.index({ project: 1, askedOf: 1, status: 1 });
+clarificationSchema.index({ project: 1, answerers: 1, status: 1 });
 
 export const Clarification = mongoose.model('Clarification', clarificationSchema);
 

@@ -24,7 +24,7 @@ const ReviewItem = memo(function ReviewItem({
   const current = item.statement;
   const certainty = evidenceStatus(item);
   const buttonBase =
-    'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
+    'inline-flex h-7 items-center gap-1 rounded-[2px] border px-2 text-[10.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
 
   return (
     <Card className={`p-4 ${item.decision === 'rejected' ? 'opacity-75' : ''}`}>
@@ -72,7 +72,7 @@ const ReviewItem = memo(function ReviewItem({
 
       <p className="mt-2.5 text-[13px] font-medium leading-6 text-ink">{current}</p>
       {item.origin === 'person_confirmed' && (
-        <p className="mt-1 flex items-center gap-1 text-[10.5px] text-violet-800">
+        <p className="mt-1 flex items-center gap-1 text-[10.5px] text-brand-700">
           <BadgeCheck className="h-3 w-3" aria-hidden="true" />
           Confirmed by {item.confirmedByName || 'a teammate'}
           {item.confirmedAt ? ` · ${formatDate(item.confirmedAt)}` : ''}
@@ -81,8 +81,8 @@ const ReviewItem = memo(function ReviewItem({
 
       {item.origin === 'person_confirmed' && canReview && (
         item.restrictedToRecipient ? (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-1.5">
-            <p className="text-[10.5px] leading-4 text-amber-900">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5">
+            <p className="text-[10.5px] leading-4 text-inferred">
               The recipient cannot open this answer until it is shared with the project.
             </p>
             {canShareAnswer ? (
@@ -90,16 +90,16 @@ const ReviewItem = memo(function ReviewItem({
                 type="button"
                 disabled={busy}
                 onClick={() => onShare(item)}
-                className={`${buttonBase} border-amber-300 bg-white text-amber-900 hover:border-amber-400`}
+                className={`${buttonBase} border-inferred/50 bg-surface text-inferred hover:border-inferred/50`}
               >
                 Share with project
               </button>
             ) : (
-              <span className="text-[10px] text-amber-800">A project lead must share it</span>
+              <span className="text-[10px] text-inferred">A project lead must share it</span>
             )}
           </div>
         ) : (
-          <p className="mt-1 text-[10.5px] text-emerald-800">Shared with the project</p>
+          <p className="mt-1 text-[10.5px] text-confirmed">Shared with the project</p>
         )
       )}
 
@@ -108,7 +108,7 @@ const ReviewItem = memo(function ReviewItem({
           <summary className="cursor-pointer text-[10px] font-medium text-ink-muted">
             Original extracted wording
           </summary>
-          <p className="mt-1 rounded-md border border-line bg-slate-50 px-2.5 py-2 text-[11px] leading-4 text-ink-muted">
+          <p className="mt-1.5 border-l-2 border-l-line-strong pl-2.5 text-[11px] leading-4 text-ink-muted">
             {item.originalStatement}
           </p>
         </details>
@@ -119,7 +119,7 @@ const ReviewItem = memo(function ReviewItem({
           {expectsOwner(item) && (
             <span className="inline-flex items-center gap-1">
               <UserRound className="h-3 w-3 text-ink-faint" aria-hidden="true" />
-              {item.ownerName || <span className="text-amber-700">No owner recorded</span>}
+              {item.ownerName || <span className="text-inferred">No owner recorded</span>}
             </span>
           )}
           {item.dueAt && (
@@ -137,14 +137,14 @@ const ReviewItem = memo(function ReviewItem({
       )}
 
       {item.resolutionNote && (
-        <p className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[10.5px] leading-4 text-emerald-900">
+        <p className="mt-2 border-l-2 border-l-confirmed bg-confirmed/10 px-2.5 py-1.5 text-[10.5px] leading-4 text-confirmed">
           <span className="font-semibold">Closure note:</span> {item.resolutionNote}
           {item.resolutionByName ? ` — ${item.resolutionByName}` : ''}
         </p>
       )}
 
       {item.reviewerNote && (
-        <p className="mt-2 rounded-md border border-line bg-slate-50 px-2.5 py-1.5 text-[10.5px] leading-4 text-ink-muted">
+        <p className="mt-2 border-l-2 border-l-line-strong pl-2.5 text-[10.5px] leading-4 text-ink-muted">
           <span className="font-semibold text-ink-soft">Reviewer note:</span> {item.reviewerNote}
         </p>
       )}
@@ -163,8 +163,8 @@ const ReviewItem = memo(function ReviewItem({
             onClick={() => onDecision(item, 'accepted')}
             className={`${buttonBase} ${
               item.decision === 'accepted'
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                : 'border-line bg-white text-ink-muted hover:border-emerald-200 hover:text-emerald-800'
+                ? 'border-confirmed/50 bg-confirmed/10 text-confirmed'
+                : 'border-line bg-surface text-ink-muted hover:border-confirmed/30 hover:text-confirmed'
             }`}
           >
             <Check className="h-3 w-3" /> Accept
@@ -175,8 +175,8 @@ const ReviewItem = memo(function ReviewItem({
             onClick={() => onEdit(item)}
             className={`${buttonBase} ${
               item.decision === 'edited'
-                ? 'border-blue-300 bg-blue-50 text-blue-800'
-                : 'border-line bg-white text-ink-muted hover:border-blue-200 hover:text-blue-800'
+                ? 'border-info/50 bg-info/10 text-info'
+                : 'border-line bg-surface text-ink-muted hover:border-info/30 hover:text-info'
             }`}
           >
             <Pencil className="h-3 w-3" /> Edit
@@ -187,8 +187,8 @@ const ReviewItem = memo(function ReviewItem({
             onClick={() => onDecision(item, 'rejected')}
             className={`${buttonBase} ${
               item.decision === 'rejected'
-                ? 'border-red-300 bg-red-50 text-red-800'
-                : 'border-line bg-white text-ink-muted hover:border-red-200 hover:text-red-700'
+                ? 'border-critical/50 bg-critical/10 text-critical'
+                : 'border-line bg-surface text-ink-muted hover:border-critical/30 hover:text-critical'
             }`}
           >
             <X className="h-3 w-3" /> Reject
@@ -199,8 +199,8 @@ const ReviewItem = memo(function ReviewItem({
             onClick={() => onDecision(item, 'pending')}
             className={`${buttonBase} ${
               item.decision === 'pending'
-                ? 'border-amber-300 bg-amber-50 text-amber-800'
-                : 'border-line bg-white text-ink-muted hover:border-amber-200 hover:text-amber-800'
+                ? 'border-inferred/50 bg-inferred/10 text-inferred'
+                : 'border-line bg-surface text-ink-muted hover:border-inferred/30 hover:text-inferred'
             }`}
           >
             <Clock className="h-3 w-3" /> Pending

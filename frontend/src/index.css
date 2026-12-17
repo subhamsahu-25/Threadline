@@ -9,10 +9,7 @@
 
   body {
     @apply bg-canvas font-sans text-[14px] text-ink antialiased;
-    background-image:
-      radial-gradient(1200px 500px at 100% -10%, rgba(47, 111, 158, 0.07), transparent 60%),
-      radial-gradient(900px 420px at -10% 0%, rgba(21, 128, 61, 0.035), transparent 55%);
-    background-attachment: fixed;
+    font-feature-settings: 'kern' 1, 'liga' 1;
   }
 
   h1,
@@ -28,12 +25,12 @@
   }
 
   ::selection {
-    background: #cfe2f3;
-    color: #0a2742;
+    background: #c7dbc8;
+    color: #0e2f27;
   }
 
   :focus-visible {
-    outline: 2px solid #2f6f9e;
+    outline: 2px solid #1b5f4c;
     outline-offset: 2px;
   }
 
@@ -45,23 +42,28 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: #18493b;
+  }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
 
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: #eeeade;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #d5dde7;
-    border: 3px solid #f7f8fb;
-    border-radius: 999px;
+    background: #c8c3b2;
+    border: 3px solid #eeeade;
+    border-radius: 0;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #b8c4d3;
+    background: #a5a08f;
   }
 }
 
@@ -71,7 +73,7 @@
   }
 
   .eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted;
+    @apply font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted;
   }
 
   .mono {
@@ -79,62 +81,45 @@
   }
 
   .skeleton {
-    @apply relative overflow-hidden rounded-md bg-slate-100;
+    @apply bg-line;
+    animation: skeleton-pulse 1.4s ease-in-out infinite;
   }
 
-  .skeleton::after {
-    content: '';
-    @apply absolute inset-0;
-    background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-    transform: translateX(-100%);
-    animation: shimmer 1.4s infinite;
-  }
-
-  @keyframes shimmer {
-    100% {
-      transform: translateX(100%);
+  @keyframes skeleton-pulse {
+    50% {
+      opacity: 0.45;
     }
   }
 
   .evidence-quote {
-    @apply rounded-lg border border-line bg-[#f8fafc] px-4 py-3 font-mono text-[12px] leading-6 text-ink-soft;
-    border-left: 3px solid #548bb8;
+    @apply border-y border-line bg-canvas px-4 py-3 font-mono text-[12px] leading-6 text-ink-soft;
+    border-left: 2px solid #18493b;
   }
 
   .scroll-safe {
     scrollbar-gutter: stable;
   }
 
-  .landing-barcode {
-    background-image: repeating-linear-gradient(
-      90deg,
-      #0b1f3a 0 2px,
-      transparent 2px 4px,
-      #0b1f3a 4px 8px,
-      transparent 8px 10px,
-      #0b1f3a 10px 11px,
-      transparent 11px 15px,
-      #0b1f3a 15px 18px,
-      transparent 18px 20px
-    );
+  .ledger-sheet {
+    @apply border border-line bg-surface;
   }
 
-  .landing-ticker {
-    animation: landing-marquee 30s linear infinite;
+  .ledger-rule {
+    border-top: 1px dashed #bdb8a5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
-  @keyframes landing-marquee {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-50%);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .landing-ticker {
-      animation: none;
-    }
+  .skeleton {
+    animation: none;
   }
 }

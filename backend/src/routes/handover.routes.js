@@ -346,11 +346,7 @@ router.post(
   }),
 );
 
-/**
- * Share links are public for the demo workspace so judges can evaluate the
- * recipient journey without a password. Every other project keeps the original
- * rule: the link opens only for the named recipient's signed-in account.
- */
+/** Share links open only for the named recipient's signed-in account. */
 export const sharedHandoverRouter = Router();
 
 async function loadSharedHandover(token, viewer) {
@@ -426,6 +422,7 @@ sharedHandoverRouter.post(
           },
         },
       ],
+      { updatePipeline: true },
     );
     res.json({ recorded: true });
   }),

@@ -18,7 +18,7 @@ function Highlighted({ text, start, end }) {
   return (
     <>
       {text.slice(0, start)}
-      <mark className="rounded-[3px] bg-amber-200/70 px-0.5 font-medium text-ink">
+      <mark className="rounded-[2px] bg-inferred/20 px-0.5 font-medium text-ink">
         {text.slice(start, end)}
       </mark>
       {text.slice(end)}
@@ -98,7 +98,7 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
         state.data ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[10.5px] text-ink-muted">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-confirmed" aria-hidden="true" />
               {state.data.redacted
                 ? 'Redacted for sharing — access rechecked when opened'
                 : 'Access checked again when this evidence was opened'}
@@ -164,15 +164,15 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
           </div>
 
           {state.data.note && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+            <div className="flex items-start gap-2 border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[11px] leading-4 text-inferred">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-inferred" aria-hidden="true" />
               <p>{state.data.note}</p>
             </div>
           )}
 
           {state.data.redacted && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+            <div className="flex items-start gap-2 border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[11px] leading-4 text-inferred">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-inferred" aria-hidden="true" />
               <p>
                 This passage is redacted because it was opened from a shared handover. Emails,
                 phone numbers, credentials and 12-digit IDs are replaced with a typed marker
@@ -186,25 +186,25 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
 
           {confirmation ? (
             <section className="space-y-3">
-              <div className="rounded-lg border border-violet-200 bg-violet-50/70 px-4 py-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-700">
+              <div className="border-l-2 border-l-brand-600 bg-brand-50 px-4 py-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-700">
                   Person-confirmed answer
                 </p>
                 <blockquote className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-ink">
                   {state.data.evidence.quote}
                 </blockquote>
-                <p className="mt-2 text-[10.5px] text-violet-900/80">
+                <p className="mt-2 text-[10.5px] text-brand-700">
                   {confirmation.by ? `Confirmed by ${confirmation.by}` : 'Confirmed by a teammate'}
                   {confirmation.at ? ` · ${formatDateTime(confirmation.at)}` : ''}
                 </p>
               </div>
               {confirmation.prompt && (
-                <div className="rounded-lg border border-line bg-white px-4 py-3">
+                <div className="border-l-2 border-l-line-strong pl-3">
                   <p className="eyebrow mb-1">Question asked</p>
                   <p className="text-[12px] leading-5 text-ink-soft">{confirmation.prompt}</p>
                 </div>
               )}
-              <p className="rounded-lg border border-line bg-slate-50/70 px-3.5 py-2.5 text-[10.5px] leading-4 text-ink-muted">
+              <p className="border-l-2 border-l-line-strong pl-3 text-[10.5px] leading-4 text-ink-muted">
                 This answer was given by a named teammate rather than extracted from a document
                 quote. It is labelled person-confirmed everywhere it appears and is excluded from
                 the automated quote-accuracy rate.
@@ -229,7 +229,7 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
               {state.data.context ? (
                 <section>
                   <h3 className="eyebrow mb-2">Surrounding context</h3>
-                  <pre className="max-h-[340px] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-slate-50/80 p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
+                  <pre className="max-h-[340px] overflow-auto whitespace-pre-wrap border-y border-line bg-paper p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
                     <Highlighted
                       text={state.data.context}
                       start={state.data.highlight?.start}
@@ -241,7 +241,7 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
                   </p>
                 </section>
               ) : (
-                <p className="rounded-lg border border-line bg-slate-50/70 px-3.5 py-2.5 text-[10.5px] leading-4 text-ink-muted">
+                <p className="border-l-2 border-l-line-strong pl-3 text-[10.5px] leading-4 text-ink-muted">
                   Surrounding context is not available because the passage could not be found in
                   the current source. The quote above is exactly what the handover cited.
                 </p>
@@ -268,7 +268,7 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
                       {documentState.data.document.kind} · rev {documentState.data.document.revision}
                     </span>
                   </div>
-                  <pre className="max-h-[520px] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-white p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
+                  <pre className="max-h-[520px] overflow-auto whitespace-pre-wrap border-y border-line bg-paper p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
                     <Highlighted
                       text={documentState.data.rawText}
                       start={state.data.evidence.charStart}
@@ -277,7 +277,7 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
                   </pre>
                   <p className="mt-1.5 flex items-center gap-1.5 text-[10.5px] text-ink-muted">
                     <RotateCw className="h-3 w-3" aria-hidden="true" />
-                    The cited quote is highlighted in amber.
+                    The cited quote is highlighted in gold.
                   </p>
                 </>
               ) : (
@@ -289,7 +289,7 @@ export default function EvidenceDrawer({ projectId, handoverId, evidenceId, open
             </section>
           )}
 
-          <section className="rounded-lg border border-line bg-slate-50/60 p-3.5">
+          <section className="border-t border-line pt-3.5">
             <h3 className="eyebrow mb-2.5">Provenance</h3>
             <dl className="grid gap-2.5 text-[11.5px] sm:grid-cols-2">
               <div>

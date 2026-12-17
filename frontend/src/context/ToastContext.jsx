@@ -8,17 +8,17 @@ const TONE_STYLES = {
   success: {
     icon: CheckCircle2,
     className: BADGE_TONES.green,
-    iconClass: 'text-emerald-600',
+    iconClass: 'text-confirmed',
   },
   error: {
     icon: AlertTriangle,
     className: BADGE_TONES.red,
-    iconClass: 'text-red-600',
+    iconClass: 'text-critical',
   },
   info: {
     icon: Info,
     className: BADGE_TONES.blue,
-    iconClass: 'text-blue-600',
+    iconClass: 'text-info',
   },
 };
 
@@ -63,14 +63,14 @@ export function ToastProvider({ children }) {
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex w-full max-w-md animate-fade-up items-start gap-3 rounded-xl border px-4 py-3 shadow-lift ${tone.className}`}
+              className={`pointer-events-auto flex w-full max-w-md animate-fade-up items-start gap-3 rounded-[2px] border px-4 py-3 ${tone.className}`}
             >
               <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone.iconClass}`} aria-hidden="true" />
               <p className="flex-1 text-[13px] leading-5">{toast.message}</p>
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}
-                className="rounded p-0.5 opacity-50 transition hover:opacity-100"
+                className="rounded-[2px] p-0.5 opacity-50 transition hover:opacity-100"
                 aria-label="Dismiss notification"
               >
                 <X className="h-3.5 w-3.5" />

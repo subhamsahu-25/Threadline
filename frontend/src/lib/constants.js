@@ -109,6 +109,7 @@ export const AUDIT_ACTION_LABELS = {
   'claim.conflict_resolved': 'Decision conflict resolved',
   'claim.note_added': 'Note added to item',
   'claim.owner_assigned': 'Item owner assigned',
+  'claim.question_answered': 'Handover question answered',
   'claim.resolved': 'Item resolved',
   'claim.shared_with_project': 'Handover item shared with project',
   'clarification.answered': 'Question answered',

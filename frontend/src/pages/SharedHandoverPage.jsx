@@ -29,7 +29,7 @@ import {
 function SharedShell({ children }) {
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="border-b border-line bg-white/90 backdrop-blur">
+      <header className="border-b-2 border-brand-900 bg-surface">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-3" aria-label="Threadline home">
             <BrandMark />
@@ -88,7 +88,7 @@ function LinkProblem({ error }) {
   return (
     <SharedShell>
       <Card className="mx-auto max-w-xl p-8 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[2px] bg-inferred/10 text-inferred">
           <ShieldAlert className="h-6 w-6" aria-hidden="true" />
         </div>
         <h1 className="text-[20px] font-semibold">{title}</h1>
@@ -186,6 +186,19 @@ export default function SharedHandoverPage() {
     }
   };
 
+  const askQuestion = async ({ claimId, prompt }) => {
+    try {
+      await api.post(`/api/projects/${handover.projectId}/clarifications`, {
+        claimIds: [claimId],
+        prompt,
+      });
+      toast.success('Question sent to the project lead and departing member.');
+    } catch (err) {
+      toast.error(errorMessage(err));
+      throw err;
+    }
+  };
+
   if (loading && !handover) return <LoadingScreen label="Opening your shared handover" />;
   if (error && !handover) return <LinkProblem error={error} />;
 
@@ -222,12 +235,12 @@ export default function SharedHandoverPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 font-mono text-[10px] text-ink-muted">
+          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-line bg-surface px-2 py-1 font-mono text-[10px] text-ink-muted">
             <FileSignature className="h-3 w-3 text-brand-600" aria-hidden="true" />
             v{handover.version}
           </span>
           <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 font-mono text-[10px] text-ink-muted"
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-line bg-surface px-2 py-1 font-mono text-[10px] text-ink-muted"
             title={recheckedAt ? `Permissions rechecked ${formatDateTime(recheckedAt)}` : undefined}
           >
             <Clock3 className="h-3 w-3" aria-hidden="true" />
@@ -238,7 +251,7 @@ export default function SharedHandoverPage() {
           {user && handover.projectId && (
             <Link
               to={`/projects/${handover.projectId}/handovers`}
-              className="inline-flex h-8 items-center rounded-md border border-line-strong bg-white px-3 text-[12px] font-semibold text-ink-soft transition hover:border-brand-300 hover:text-brand-800"
+              className="inline-flex h-8 items-center rounded-[2px] border border-line-strong bg-surface px-3 text-[12px] font-semibold text-ink-soft transition hover:border-brand-300 hover:text-brand-800"
             >
               Back to project
             </Link>
@@ -253,6 +266,7 @@ export default function SharedHandoverPage() {
         acknowledging={acknowledging}
         onDownload={download}
         onFeedback={sendFeedback}
+        onAskQuestion={user && handover.projectId ? askQuestion : undefined}
       />
     </SharedShell>
   );

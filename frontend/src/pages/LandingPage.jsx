@@ -1,439 +1,512 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Check, Lock, Quote, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import './landing.css';
 
-const RECORD_LINES = [
-  ['Decision · owner named', '+12'],
-  ['Risk · mitigation attached', '+10'],
-  ['Open question flagged', '+8'],
-  ['Evidence quote rechecked', '+14'],
-  ['Conflict detected', '+16'],
-  ['Source visibility gate', '+20'],
-  ['Human approval signed', '+18'],
+const SPECIMEN_ENTRIES = [
+  {
+    id: 'CLM-014',
+    kind: 'Evidence',
+    title: 'Burst traffic queues instead of dropping',
+    state: 'Confirmed',
+    quote: 'Bursts above 120 rps are queued, not dropped; alerts fire at 90% capacity.',
+    source: 'docs/adr-007-rate-limits.md · lines 18–22',
+    stamp: 'Quote verified · source readable',
+    note: 'Visible to every member of Atlas.',
+  },
+  {
+    id: 'CLM-011',
+    kind: 'Decision',
+    title: 'Refresh tokens rotate on every use',
+    state: 'Confirmed',
+    quote: 'A replayed refresh token revokes the whole session family immediately.',
+    source: 'backend/src/services/auth.js · rotateRefreshToken',
+    stamp: 'Quote verified · source readable',
+    note: 'Pinned by the security reviewer on 18 Mar.',
+  },
+  {
+    id: 'CLM-009',
+    kind: 'Risk',
+    title: 'Staging mailer still points at the old sandbox',
+    state: 'Needs review',
+    quote: 'Sandbox credentials expire on the 1st; staging invites will fail after that.',
+    source: '#release-war-room · 14 Mar, 09:42',
+    stamp: 'Quote verified · owner not confirmed',
+    note: 'Open question assigned to the platform on-call.',
+  },
+  {
+    id: 'CLM-004',
+    kind: 'Restriction',
+    title: 'Vendor renewal terms and exit clauses',
+    state: 'Withheld',
+    quote: null,
+    source: 'Legal folder · reader: workspace owner only',
+    stamp: null,
+    note: 'The claim stays in the ledger, but its quote never reaches a reader who cannot open the source.',
+  },
+];
+
+const SPECIMEN_ROLES = [
+  {
+    name: 'Ananya',
+    role: 'Maintainer',
+    note: 'Wrote the ADRs and holds access to the engineering repository.',
+    access: [
+      { id: 'CLM-014', title: 'Burst traffic queues instead of dropping', source: 'docs/adr-007-rate-limits.md', visible: true },
+      { id: 'CLM-011', title: 'Refresh tokens rotate on every use', source: 'backend/src/services/auth.js', visible: true },
+      { id: 'CLM-009', title: 'Staging mailer still points at the old sandbox', source: '#release-war-room', visible: true },
+      { id: 'CLM-004', title: 'Vendor renewal terms and exit clauses', source: 'Legal folder', visible: false },
+    ],
+  },
+  {
+    name: 'Rohan',
+    role: 'Reviewer',
+    note: 'Invited to check the release handover against the sources he can read.',
+    access: [
+      { id: 'CLM-014', title: 'Burst traffic queues instead of dropping', source: 'docs/adr-007-rate-limits.md', visible: true },
+      { id: 'CLM-011', title: 'Refresh tokens rotate on every use', source: 'backend/src/services/auth.js', visible: true },
+      { id: 'CLM-009', title: 'Staging mailer still points at the old sandbox', source: '#release-war-room', visible: false },
+      { id: 'CLM-004', title: 'Vendor renewal terms and exit clauses', source: 'Legal folder', visible: false },
+    ],
+  },
+  {
+    name: 'Subham',
+    role: 'Reader',
+    note: 'Joins the team next week. Only public project documents are open to them.',
+    access: [
+      { id: 'CLM-014', title: 'Burst traffic queues instead of dropping', source: 'docs/adr-007-rate-limits.md', visible: true },
+      { id: 'CLM-011', title: 'Refresh tokens rotate on every use', source: 'backend/src/services/auth.js', visible: false },
+      { id: 'CLM-009', title: 'Staging mailer still points at the old sandbox', source: '#release-war-room', visible: false },
+      { id: 'CLM-004', title: 'Vendor renewal terms and exit clauses', source: 'Legal folder', visible: false },
+    ],
+  },
 ];
 
 const STEPS = [
   {
-    number: '01',
-    title: 'Ingest',
-    body: 'Upload documents or connect a repository. Every source keeps its own visibility, sensitivity and AI policy.',
+    n: '01',
+    title: 'Connect the places work already lives',
+    body: 'Point a project at its Git repository, documents, chat rooms and ticket exports. Threadline reads a snapshot at a time, keeps the original coordinates, and never edits the source.',
+    detail: 'Sources · read only',
   },
   {
-    number: '02',
-    title: 'Reconstruct',
-    body: 'Decisions, tasks, risks and open questions are extracted, then every quote is verified against the source text.',
+    n: '02',
+    title: 'Review claims before anyone relies on them',
+    body: 'Every extracted claim carries the exact span that supports it. Reviewers confirm, edit, reject or ask a follow-up question; the decision and its author stay on the record.',
+    detail: 'Claims · human review',
   },
   {
-    number: '03',
-    title: 'Review',
-    body: 'Authors accept, edit or reject each item. Conflicts and missing owners stay visible until a person settles them.',
+    n: '03',
+    title: 'Assemble a handover with the proof attached',
+    body: 'Group confirmed claims into a handover for a role, a team or a person. Each entry keeps its quote, its source and a verification stamp that can be rechecked later.',
+    detail: 'Handovers · evidence linked',
   },
   {
-    number: '04',
-    title: 'Hand over',
-    body: 'A lead approves, shares an expiring link and the recipient reads a record filtered to what they may access.',
+    n: '04',
+    title: 'Deliver inside each reader’s permissions',
+    body: 'The same handover renders differently for each reader. Quotes from sources they cannot open are withheld rather than paraphrased, so nothing leaks through a summary.',
+    detail: 'Readers · permission aware',
   },
 ];
 
-const WEIGHTED_ROWS = [
-  ['Verbatim quote verified against source', '+18'],
-  ['Every citation visible to the reader', '+16'],
-  ['Conflict between sources flagged', '+14'],
-  ['Decision has a named owner', '+12'],
-  ['Open question past its window', '+10'],
-  ['Human reviewer accepted the item', '+8'],
-  ['Source permission recombined at read time', '+6'],
-  ['Share link scoped and expiring', '+4'],
-];
-
-const CONTROL_ROWS = [
-  [
-    'SOURCES',
-    'Uploaded text is parsed into searchable chunks. Every cited passage stays linked to its document and its source.',
-  ],
-  [
-    'PERMISSIONS',
-    'Visibility is checked at read time, not only at upload. A claim appears only when every citation resolves to a source you may read.',
-  ],
-  [
-    'SESSIONS',
-    'Short-lived access tokens, rotating refresh tokens and device-level revocation keep a stolen session short-lived.',
-  ],
-  [
-    'DELIVERY',
-    'Handovers are phase-gated. Share links expire and rotate, and exports contain only what the reader is entitled to see.',
-  ],
-];
+function BrandMark() {
+  return (
+    <span className="tl-mark inline-flex items-center justify-center" aria-hidden="true">
+      <svg viewBox="0 0 32 32" className="h-[18px] w-[18px]" fill="none">
+        <path
+          d="M8 9h7a4.5 4.5 0 1 1 0 9h-4a4.5 4.5 0 1 0 0 9h13"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="square"
+        />
+      </svg>
+    </span>
+  );
+}
 
 export default function LandingPage() {
   const { user } = useAuth();
-  const workspaceTo = user ? '/app' : '/login';
-  const workspaceLabel = user ? 'Open workspace' : 'Sign in';
+  const [settled, setSettled] = useState(false);
+  const [activeEntry, setActiveEntry] = useState(SPECIMEN_ENTRIES[0].id);
+  const [activeRole, setActiveRole] = useState(SPECIMEN_ROLES[0].name);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const entry = SPECIMEN_ENTRIES.find((item) => item.id === activeEntry) || SPECIMEN_ENTRIES[0];
+  const role = SPECIMEN_ROLES.find((item) => item.name === activeRole) || SPECIMEN_ROLES[0];
+  const primaryHref = user ? '/app' : '/register';
+  const primaryLabel = user ? 'Open your workspace' : 'Create an account';
 
   return (
-    <div className="landing min-h-screen bg-[#eff1ea] font-sans text-[#0b1f3a]">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:shadow-lift"
-      >
-        Skip to content
-      </a>
-
-      <header className="sticky top-0 z-40 border-t-[5px] border-[#c81e1e] bg-[#eff1ea]/95 backdrop-blur">
-        <div className="mx-auto grid h-16 max-w-[1180px] grid-cols-[1fr_auto] items-center gap-4 px-4 sm:px-6 lg:grid-cols-[1fr_auto_1fr]">
-          <nav className="hidden items-center gap-7 lg:flex" aria-label="Primary">
-            <a
-              href="#how-it-works"
-              className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#0b1f3a]/70 transition hover:text-[#c81e1e]"
-            >
-              How it works
-            </a>
-            <a
-              href="#evidence"
-              className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#0b1f3a]/70 transition hover:text-[#c81e1e]"
-            >
-              Evidence
-            </a>
-          </nav>
-
-          <Link
-            to="/"
-            className="justify-self-start font-display text-[24px] font-bold leading-none tracking-[-0.04em] text-[#c81e1e] lg:justify-self-center"
-            aria-label="Threadline home"
-          >
-            Threadline
+    <div className={`tl-page ${settled ? 'is-settled' : ''}`}>
+      <header className="tl-header">
+        <div className="tl-wrap tl-header-inner">
+          <Link to="/" className="tl-brand">
+            <BrandMark />
+            <span className="tl-brand-text">
+              <span className="tl-brand-name">Threadline</span>
+              <span className="tl-brand-sub">Evidence-linked handovers</span>
+            </span>
           </Link>
 
-          <div className="flex items-center justify-end gap-5 lg:gap-7">
-            <a
-              href="#security"
-              className="hidden font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#0b1f3a]/70 transition hover:text-[#c81e1e] sm:inline"
-            >
-              Security
-            </a>
-            <Link
-              to={workspaceTo}
-              className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#0b1f3a] underline decoration-[#c81e1e] decoration-2 underline-offset-[6px] transition hover:text-[#c81e1e]"
-            >
-              {workspaceLabel}
-            </Link>
+          <nav className="tl-nav" aria-label="Landing sections">
+            <a href="#method">How it works</a>
+            <a href="#permissions">Permissions</a>
+            <a href="#proof">The record</a>
+          </nav>
+
+          <div className="tl-header-actions">
+            {user ? (
+              <>
+                <span className="tl-mono tl-muted hidden sm:inline">{user.email}</span>
+                <Link to="/app" className="tl-btn tl-btn-solid">
+                  Open workspace
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="tl-signin">
+                  Sign in
+                </Link>
+                <Link to="/register" className="tl-btn tl-btn-solid">
+                  Get started
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
 
-      <main id="main">
-        <section className="relative overflow-hidden bg-[#0b1f3a] text-white">
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(900px_420px_at_80%_0%,rgba(200,30,30,0.18),transparent_60%)]"
-            aria-hidden="true"
-          />
-          <div className="pointer-events-none absolute inset-x-0 top-2 overflow-hidden opacity-25" aria-hidden="true">
-            <div className="landing-ticker flex w-max items-center gap-5 whitespace-nowrap font-display text-[64px] font-bold uppercase leading-none tracking-[-0.03em] text-[#e03a3a] sm:text-[78px]">
-              {[0, 1].map((group) => (
-                <span key={group} className="flex items-center gap-5">
-                  <span>Handover</span>
-                  <span>•</span>
-                  <span>Evidence</span>
-                  <span>•</span>
-                  <span>Permission</span>
-                  <span>•</span>
-                  <span>Approval</span>
-                  <span>•</span>
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="relative mx-auto grid max-w-[1180px] items-center gap-12 px-4 pb-14 pt-24 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:pb-20 lg:pt-24 lg:px-10">
-            <div>
-              <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#f08a8a]">
-                Evidence-linked handover
+      <main>
+        <section className="tl-hero">
+          <div className="tl-wrap tl-hero-grid">
+            <div className="tl-hero-copy" data-enter>
+              <h1>Hand over the work with its receipts still attached.</h1>
+              <p className="tl-lede">
+                Threadline turns project activity into permission-aware handovers. Each claim keeps
+                the quote that supports it, the source it came from, and the reader allowed to see
+                it — so the next person inherits evidence, not hearsay.
               </p>
-              <h1 className="mt-4 font-display text-[46px] font-semibold leading-[0.98] tracking-[-0.04em] text-white sm:text-[60px] xl:text-[72px]">
-                The work leaves.
-                <br />
-                The context stays.
-              </h1>
-              <p className="mt-6 max-w-xl text-[17px] font-semibold leading-7 text-white sm:text-[19px]">
-                While people change roles, Threadline writes the evidence.
-              </p>
-              <p className="mt-2 max-w-xl text-[13.5px] leading-6 text-white/65">
-                Turn scattered project activity into a permission-aware handover. Every decision,
-                risk and open question stays attached to the exact quote, its source and who is
-                allowed to read it.
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Link
-                  to={workspaceTo}
-                  className="inline-flex h-12 items-center gap-2 bg-[#c81e1e] px-6 text-[13px] font-semibold text-white transition hover:bg-[#a81717]"
-                >
-                  {workspaceLabel}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <div className="tl-hero-actions">
+                <Link to={primaryHref} className="tl-btn tl-btn-solid tl-btn-lg">
+                  {primaryLabel}
+                  <ArrowRight size={15} aria-hidden="true" />
                 </Link>
-                {user ? (
-                  <a
-                    href="#how-it-works"
-                    className="inline-flex h-12 items-center border border-white/35 px-6 text-[13px] font-semibold text-white/85 transition hover:border-white hover:text-white"
-                  >
-                    How it works
-                  </a>
-                ) : (
-                  <Link
-                    to="/register"
-                    className="inline-flex h-12 items-center border border-white/35 px-6 text-[13px] font-semibold text-white/85 transition hover:border-white hover:text-white"
-                  >
-                    Create account
-                  </Link>
-                )}
+                <a href="#method" className="tl-btn tl-btn-line tl-btn-lg">
+                  See the custody chain
+                </a>
               </div>
-
-              <div className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/15 pt-5">
-                {[
-                  ['100%', 'claims linked to a quote'],
-                  ['Read-time', 'permission filtering'],
-                  ['Rotating', 'refresh tokens'],
-                ].map(([value, label]) => (
-                  <div key={label}>
-                    <p className="font-display text-[18px] font-semibold leading-5 text-white">{value}</p>
-                    <p className="mt-1 text-[10.5px] leading-4 text-white/50">{label}</p>
-                  </div>
-                ))}
-              </div>
+              <ul className="tl-hero-facts">
+                <li>
+                  <span className="tl-mono">01</span> Access and refresh tokens rotate on every use
+                </li>
+                <li>
+                  <span className="tl-mono">02</span> Claims stay linked to their exact quote
+                </li>
+                <li>
+                  <span className="tl-mono">03</span> Withheld sources stay withheld
+                </li>
+              </ul>
             </div>
 
-            <div className="relative mx-auto w-full max-w-[400px] lg:mx-0 lg:ml-auto">
-              <div className="rotate-[0.4deg] border border-black/10 bg-[#f7f5ef] p-4 text-[#0b1f3a] shadow-[0_30px_70px_-30px_rgba(0,0,0,0.75)] sm:p-5">
-                <div className="flex items-baseline justify-between gap-3 border-b border-[#0b1f3a]/20 pb-3">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]">
-                    Handover record
-                  </p>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#0b1f3a]/55">
-                    Atlas · v3
-                  </p>
+            <div className="tl-slip" aria-label="Specimen custody slip">
+              <div className="tl-slip-head">
+                <div>
+                  <p className="tl-slip-label">Custody slip</p>
+                  <p className="tl-slip-no">HS-0241</p>
                 </div>
+                <span className="tl-stamp tl-stamp-green">
+                  <ShieldCheck size={11} aria-hidden="true" />
+                  Sealed handover
+                </span>
+              </div>
 
-                <ul className="py-2">
-                  {RECORD_LINES.map(([label, weight]) => (
-                    <li
-                      key={label}
-                      className="flex items-center justify-between gap-3 border-b border-dotted border-[#0b1f3a]/25 py-[7px] font-mono text-[10.5px] leading-4"
-                    >
-                      <span>{label}</span>
-                      <span className="shrink-0 font-semibold text-[#c81e1e]">{weight}</span>
-                    </li>
-                  ))}
-                </ul>
+              <dl className="tl-slip-meta">
+                <div>
+                  <dt>Project</dt>
+                  <dd>Atlas</dd>
+                </div>
+                <div>
+                  <dt>Prepared for</dt>
+                  <dd>Incoming maintainer</dd>
+                </div>
+                <div>
+                  <dt>Window</dt>
+                  <dd>14–21 Mar</dd>
+                </div>
+                <div>
+                  <dt>Scope</dt>
+                  <dd>Release 2.4</dd>
+                </div>
+              </dl>
 
-                <div className="border-t-2 border-[#0b1f3a] pt-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]">
-                      Readiness score
-                    </p>
-                    <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c81e1e]">
-                      Approved
-                    </p>
-                  </div>
-                  <div className="mt-1 flex items-end gap-2">
-                    <span className="font-display text-[58px] font-bold leading-none tracking-[-0.04em]">
-                      94
+              <div className="tl-slip-block">
+                <div className="tl-slip-blockhead">
+                  <span>Ref</span>
+                  <span>Claim</span>
+                  <span>State</span>
+                </div>
+                <div className="tl-slip-entries">
+                  {SPECIMEN_ENTRIES.map((item) => {
+                    const active = item.id === entry.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={`tl-slip-entry ${active ? 'is-active' : ''}`}
+                        onClick={() => setActiveEntry(item.id)}
+                      >
+                        <span className="tl-entry-id">{item.id}</span>
+                        <span className="tl-entry-title">
+                          <span>{item.title}</span>
+                          <span className="tl-entry-kind">{item.kind}</span>
+                        </span>
+                        <span className="tl-entry-state">{item.state}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="tl-slip-withheld">
+                  <Lock size={11} aria-hidden="true" />
+                  1 entry withheld for readers outside the legal folder
+                </p>
+              </div>
+
+              <div className="tl-slip-evidence">
+                <div className="tl-slip-evidence-head">
+                  <span className="tl-slip-label">Evidence · {entry.id}</span>
+                  {entry.quote ? (
+                    <span className="tl-source-stamp">
+                      <Check size={11} aria-hidden="true" />
+                      Verified
                     </span>
-                    <span className="pb-1 font-mono text-[11px] text-[#0b1f3a]/55">/ 100</span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-20 gap-[2px]" aria-hidden="true">
-                    {Array.from({ length: 20 }).map((_, index) => (
-                      <span
-                        key={index}
-                        className={`h-3 ${index < 19 ? 'bg-[#c81e1e]' : 'bg-[#0b1f3a]/12'}`}
-                      />
-                    ))}
-                  </div>
-                  <div className="mt-1 flex justify-between font-mono text-[9px] text-[#0b1f3a]/50">
-                    <span>0</span>
-                    <span>50</span>
-                    <span>100</span>
-                  </div>
+                  ) : (
+                    <span className="tl-source-stamp">Withheld</span>
+                  )}
                 </div>
-
-                <div className="mt-4 flex items-center justify-between gap-3 bg-[#c81e1e] p-3.5 text-white">
-                  <div>
-                    <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-white/75">
-                      Say this now
-                    </p>
-                    <p className="mt-1 font-display text-[16px] font-semibold leading-5">
-                      Every claim links back to the exact quote.
-                    </p>
-                  </div>
-                  <span className="shrink-0 -rotate-6 border-2 border-white/80 px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em]">
-                    Verified
-                  </span>
-                </div>
-
-                <div className="mt-4 flex items-end justify-between gap-4">
-                  <div>
-                    <div className="landing-barcode h-9 w-44" aria-hidden="true" />
-                    <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-[#0b1f3a]/55">
-                      TL · 2026 · ATLAS · 04
-                    </p>
-                  </div>
-                  <p className="text-right font-mono text-[9px] uppercase leading-4 tracking-[0.12em] text-[#0b1f3a]/45">
-                    Filtered for
-                    <br />
-                    the named reader
+                {entry.quote ? (
+                  <blockquote className="tl-quote">
+                    <Quote size={13} aria-hidden="true" />
+                    <span>{entry.quote}</span>
+                  </blockquote>
+                ) : (
+                  <p className="tl-slip-note">
+                    This reader cannot open the source, so no quote is shown.
                   </p>
+                )}
+                <div className="tl-slip-source">
+                  <span className="tl-mono tl-muted">{entry.source}</span>
+                  {entry.stamp && <span className="tl-source-stamp">{entry.stamp}</span>}
                 </div>
+                <p className="tl-slip-note">{entry.note}</p>
               </div>
-              <p className="mt-3 text-center font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/40 lg:text-right">
-                A handover record as the recipient sees it
-              </p>
+
+              <div className="tl-slip-foot">
+                <span>Threadline · specimen slip</span>
+                <span>Select a line to inspect its quote</span>
+              </div>
             </div>
           </div>
         </section>
 
-        <section id="how-it-works" className="border-t border-[#0b1f3a]/12 bg-[#eff1ea]">
-          <div className="mx-auto max-w-[1180px] px-4 py-16 sm:px-6 lg:px-10 lg:py-20">
-            <h2 className="max-w-3xl font-display text-[34px] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-[46px]">
-              From scattered work to a signed handover.
-            </h2>
-            <div className="mt-10 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="tl-section" id="method">
+          <div className="tl-wrap">
+            <div className="tl-section-head">
+              <h2>A claim is only as good as the line you can point to.</h2>
+              <p>
+                Threadline is built around four moves. Nothing is summarised away, and nothing is
+                shared past the boundary of the source it came from.
+              </p>
+            </div>
+
+            <ol className="tl-steps">
               {STEPS.map((step) => (
-                <div key={step.number} className="border-t-2 border-[#0b1f3a] pt-4">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c81e1e]">
-                    {step.number}
-                  </p>
-                  <h3 className="mt-2 font-display text-[16px] font-semibold leading-5">{step.title}</h3>
-                  <p className="mt-2 text-[12.5px] leading-5 text-[#3d4a5c]">{step.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="evidence" className="border-t border-[#0b1f3a]/12 bg-[#f4f1e8]">
-          <div className="mx-auto max-w-[1180px] px-4 py-16 sm:px-6 lg:px-10 lg:py-20">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <h2 className="font-display text-[34px] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-[46px]">
-                Every claim carries weight.
-              </h2>
-              <p className="text-[15px] font-semibold leading-6 text-[#0b1f3a] sm:text-[17px]">
-                Nothing is shown without a source you can read.
-              </p>
-            </div>
-
-            <ul className="mt-9 grid gap-x-10 lg:grid-cols-2">
-              {WEIGHTED_ROWS.map(([label, weight]) => (
-                <li
-                  key={label}
-                  className="flex items-center justify-between gap-4 border-b border-[#0b1f3a]/20 py-3.5"
-                >
-                  <span className="text-[12.5px] font-medium leading-5 text-[#0b1f3a]">{label}</span>
-                  <span className="shrink-0 font-mono text-[11.5px] font-semibold text-[#c81e1e]">
-                    {weight}
-                  </span>
+                <li key={step.n} className="tl-step" data-enter>
+                  <span className="tl-step-n">{step.n}</span>
+                  <div className="tl-step-main">
+                    <h3>{step.title}</h3>
+                    <p>{step.body}</p>
+                  </div>
+                  <span className="tl-step-detail tl-mono">{step.detail}</span>
                 </li>
               ))}
-            </ul>
+            </ol>
 
-            <p className="mt-10 text-center font-display text-[14px] font-bold uppercase tracking-[0.16em] text-[#c81e1e] sm:text-[18px]">
-              An unsupported claim is never confirmed.
-            </p>
-          </div>
-        </section>
-
-        <section id="security" className="border-t border-[#0b1f3a]/12 bg-[#eff1ea]">
-          <div className="mx-auto grid max-w-[1180px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16 lg:px-10 lg:py-20">
-            <h2 className="font-display text-[34px] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-[44px]">
-              Your work.
-              <br />
-              Your data.
-              <br />
-              Your control.
-            </h2>
-            <div className="border-t-2 border-[#0b1f3a]">
-              {CONTROL_ROWS.map(([label, body]) => (
-                <div
-                  key={label}
-                  className="grid gap-2 border-b border-[#0b1f3a]/20 py-4 sm:grid-cols-[132px_1fr] sm:gap-5"
-                >
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0b1f3a]">
-                    {label}
-                  </p>
-                  <p className="text-[12.5px] leading-5 text-[#3d4a5c]">{body}</p>
+            <div className="tl-flow" aria-label="Handover states">
+              {['Draft', 'Quotes checked', 'In review', 'Sealed', 'Delivered'].map((state, index) => (
+                <div key={state} className="tl-flow-state">
+                  <span className="tl-flow-index tl-mono">{String(index + 1).padStart(2, '0')}</span>
+                  {state}
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="bg-[#c81e1e] text-white">
-          <div className="mx-auto flex max-w-[1180px] flex-col justify-between gap-8 px-4 py-12 sm:px-6 lg:flex-row lg:items-center lg:px-10 lg:py-14">
-            <div>
-              <h2 className="max-w-2xl font-display text-[28px] font-semibold leading-[1.08] tracking-[-0.025em] text-white sm:text-[38px]">
-                A handover without evidence is just a rumour.
-              </h2>
-              <p className="mt-3 max-w-2xl text-[13px] leading-6 text-white/85">
-                Threadline keeps every decision, risk and open question attached to the source it
-                came from, and to the people allowed to read it.
+        <section className="tl-section tl-permissions" id="permissions">
+          <div className="tl-wrap tl-perm-grid">
+            <div className="tl-perm-copy">
+              <h2>One handover. Different sightlines.</h2>
+              <p>
+                Pick a reader to see how the same release handover renders for them. Threadline
+                checks source access before it renders a quote, a file name or a snippet.
+              </p>
+
+              <div className="tl-role-picker" role="tablist" aria-label="Choose a reader">
+                {SPECIMEN_ROLES.map((item) => {
+                  const active = item.name === role.name;
+                  return (
+                    <button
+                      key={item.name}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`tl-role-btn ${active ? 'is-active' : ''}`}
+                      onClick={() => setActiveRole(item.name)}
+                    >
+                      <span className="tl-role-name">{item.name}</span>
+                      <span className="tl-role-label">{item.role}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="tl-perm-note">{role.note}</p>
+            </div>
+
+            <div className="tl-perm-sheet" role="tabpanel" aria-label={`${role.name} view`}>
+              <div className="tl-perm-sheet-head">
+                <span className="tl-slip-label">Reader view · {role.name}</span>
+                <span className="tl-mono tl-muted">
+                  {role.access.filter((item) => item.visible).length} of {role.access.length} sources open
+                </span>
+              </div>
+              <ul className="tl-perm-list">
+                {role.access.map((item) => (
+                  <li key={item.id} className={`tl-perm-row ${item.visible ? '' : 'is-withheld'}`}>
+                    <span className="tl-perm-id tl-mono">{item.id}</span>
+                    <span className="tl-perm-title">
+                      {item.title}
+                      <span className="tl-perm-source tl-mono">{item.source}</span>
+                    </span>
+                    <span className="tl-perm-state">
+                      {item.visible ? (
+                        <>
+                          <Check size={11} aria-hidden="true" />
+                          Readable
+                        </>
+                      ) : (
+                        <>
+                          <Lock size={11} aria-hidden="true" />
+                          Withheld
+                        </>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="tl-perm-sheet-foot">
+                <Lock size={12} aria-hidden="true" />
+                Withheld entries stay listed so the reader knows something exists, without seeing
+                what it says.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="tl-section" id="proof">
+          <div className="tl-wrap">
+            <div className="tl-section-head">
+              <h2>The record answers for itself.</h2>
+              <p>
+                Quotes are rechecked against their source, not trusted once and forgotten. When a
+                source changes or a reader loses access, the handover says so.
               </p>
             </div>
-            <div className="flex shrink-0 flex-col items-start gap-3 lg:items-end">
-              <Link
-                to={workspaceTo}
-                className="inline-flex h-11 items-center gap-2 border-2 border-white bg-white px-5 text-[12.5px] font-semibold text-[#0b1f3a] transition hover:bg-transparent hover:text-white"
-              >
-                {workspaceLabel}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-              <p className="font-display text-[14px] font-bold uppercase tracking-[0.04em] text-white sm:text-[16px]">
-                Every claim. One source. One signed record.
+
+            <div className="tl-proof-grid">
+              <figure className="tl-proof-sheet">
+                <div className="tl-proof-head">
+                  <span className="tl-slip-label">Quote · release/2.4 handover</span>
+                  <span className="tl-stamp tl-stamp-green">
+                    <ShieldCheck size={11} aria-hidden="true" />
+                    Rechecked 2 min ago
+                  </span>
+                </div>
+                <blockquote className="tl-proof-quote">
+                  “<span className="tl-proof-mark">Bursts above 120 rps are queued, not dropped;</span>{' '}
+                  alerts fire at 90% capacity.”
+                </blockquote>
+                <figcaption className="tl-proof-caption">
+                  <span>docs/adr-007-rate-limits.md · lines 18–22</span>
+                  <span>Confirmed by Ananya · 18 Mar</span>
+                </figcaption>
+              </figure>
+
+              <dl className="tl-proof-notes">
+                <div>
+                  <dt>Every quote has coordinates</dt>
+                  <dd>
+                    File, section or message link, with line range where the source allows it.
+                    Readers can open the original instead of taking the claim on faith.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Every state has a reason</dt>
+                  <dd>
+                    Confirmed, inferred, needs review and withheld are distinct states, each tied to
+                    who decided and when.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Every handover is audited</dt>
+                  <dd>
+                    Creating, editing, sealing and sharing a handover leaves an entry in the project
+                    audit log.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <section className="tl-close">
+          <div className="tl-wrap tl-close-inner">
+            <div>
+              <h2>Start the handover your successor can actually verify.</h2>
+              <p>
+                Create an account, open a project and connect your first source. Access stays on
+                your machine’s workspace until you invite someone.
               </p>
+            </div>
+            <div className="tl-close-actions">
+              <Link to={primaryHref} className="tl-btn tl-btn-paper tl-btn-lg">
+                {primaryLabel}
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+              {user ? (
+                <Link to="/app" className="tl-close-link">
+                  Back to your projects
+                </Link>
+              ) : (
+                <Link to="/login" className="tl-close-link">
+                  Already have an account? Sign in
+                </Link>
+              )}
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-[#0b1f3a]/12 bg-[#eff1ea]">
-        <div className="mx-auto max-w-[1180px] px-4 pt-12 sm:px-6 lg:px-10 lg:pt-16">
-          <div className="flex flex-col justify-between gap-6 pb-10 lg:flex-row lg:items-center">
-            <h2 className="max-w-3xl font-display text-[27px] font-semibold leading-[1.08] tracking-[-0.03em] sm:text-[38px]">
-              When the project changes hands, let Threadline keep the thread.
-            </h2>
-            <div className="flex shrink-0 flex-wrap gap-3">
-              <Link
-                to={workspaceTo}
-                className="inline-flex h-11 items-center gap-2 bg-[#0b1f3a] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#163257]"
-              >
-                {workspaceLabel}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-              {!user && (
-                <Link
-                  to="/register"
-                  className="inline-flex h-11 items-center border border-[#0b1f3a] px-5 text-[12.5px] font-semibold text-[#0b1f3a] transition hover:bg-[#0b1f3a] hover:text-white"
-                >
-                  Create account
-                </Link>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#0b1f3a]/12 py-5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#556270]">
-            <span>Threadline · Evidence-linked handover</span>
-            <div className="flex flex-wrap items-center gap-5">
-              <a href="#how-it-works" className="transition hover:text-[#0b1f3a]">
-                How it works
-              </a>
-              <a href="#evidence" className="transition hover:text-[#0b1f3a]">
-                Evidence
-              </a>
-              <a href="#security" className="transition hover:text-[#0b1f3a]">
-                Security
-              </a>
-              <Link to="/login" className="transition hover:text-[#0b1f3a]">
-                Sign in
-              </Link>
-            </div>
-          </div>
+      <footer className="tl-footer">
+        <div className="tl-wrap tl-footer-inner">
+          <span>Threadline · permission-aware, evidence-linked handovers</span>
+          <span className="tl-mono">No claim without evidence · No evidence without permission</span>
         </div>
       </footer>
     </div>

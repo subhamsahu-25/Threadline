@@ -142,7 +142,7 @@ export default function TrustPage() {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[11.5px]">
-                <thead className="border-y border-line bg-slate-50/70 font-mono text-[9.5px] uppercase tracking-wider text-ink-faint">
+                <thead className="border-y border-line bg-paper font-mono text-[9.5px] uppercase tracking-wider text-ink-faint">
                   <tr>
                     <th className="px-5 py-2 font-medium">Role</th>
                     <th className="px-3 py-2 font-medium">Person</th>
@@ -180,7 +180,7 @@ export default function TrustPage() {
             </div>
             {trust.byRole?.length === 1 && (
               <p className="flex items-center gap-1.5 border-t border-line px-5 py-2.5 text-[10.5px] text-ink-muted">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                <CheckCircle2 className="h-3 w-3 text-confirmed" aria-hidden="true" />
                 Only your own role is shown; a project lead sees every role.
               </p>
             )}

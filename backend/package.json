@@ -23,16 +23,16 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mammoth": "^1.9.0",
-    "mongoose": "^8.9.5",
+    "mongoose": "^9.13.6",
     "multer": "^2.0.1",
     "pdfkit": "^0.17.2",
     "unpdf": "^1.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^10.1.4",
+    "mongodb-memory-server": "^12.0.0",
     "supertest": "^7.0.0",
-    "vitest": "^3.0.5"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "fontkit": "3.0.0"

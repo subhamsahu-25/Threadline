@@ -110,7 +110,7 @@ function EventRow({ event }) {
   return (
     <li className="relative pl-10">
       <span
-        className={`absolute left-0 top-1 flex h-7 w-7 items-center justify-center rounded-full border ${TONE_STYLES[config.tone]}`}
+        className={`absolute -left-3.5 top-1 flex h-7 w-7 items-center justify-center rounded-[2px] border ${TONE_STYLES[config.tone]}`}
       >
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
@@ -151,7 +151,7 @@ function EventRow({ event }) {
             <button
               type="button"
               onClick={() => setOpen((value) => !value)}
-              className="ml-auto inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-sans text-[10px] font-medium normal-case tracking-normal text-brand-700 hover:bg-brand-50"
+              className="ml-auto inline-flex items-center gap-0.5 rounded-[2px] px-1 py-0.5 font-sans text-[10px] font-medium normal-case tracking-normal text-brand-700 hover:bg-brand-50"
               aria-expanded={open}
             >
               {open ? 'Hide details' : 'Details'}
@@ -163,7 +163,7 @@ function EventRow({ event }) {
           )}
         </div>
         {open && hasMeta && (
-          <pre className="scroll-safe mt-2 max-h-64 overflow-auto rounded-lg border border-line bg-slate-50 p-3 font-mono text-[10.5px] leading-5 text-ink-soft">
+          <pre className="scroll-safe mt-2 max-h-64 overflow-auto border-l-2 border-l-line-strong bg-paper px-3 py-2 font-mono text-[10.5px] leading-5 text-ink-soft">
             {JSON.stringify(event.meta, null, 2)}
           </pre>
         )}
@@ -272,7 +272,7 @@ export default function AuditPage() {
           description="Every access change, review decision and share action is recorded for the project lead."
         />
         <Card className="mx-auto max-w-xl p-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-slate-50 text-ink-muted">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[2px] bg-paper text-ink-muted">
             <ShieldX className="h-5 w-5" aria-hidden="true" />
           </div>
           <h2 className="text-[15px] font-semibold">The audit log is restricted to project leads</h2>
@@ -427,13 +427,13 @@ export default function AuditPage() {
         />
       ) : (
         <Card className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line bg-slate-50/60 px-4 py-2.5">
+          <div className="flex items-center justify-between border-b border-line bg-paper px-4 py-2.5">
             <p className="text-[11.5px] text-ink-muted">
               Showing <span className="font-semibold text-ink">{filtered.length}</span> of{' '}
               {pluralize(events.length, 'event')} · the CSV export uses the same filtered rows
             </p>
             <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] text-ink-faint">
-              <ShieldCheck className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+              <ShieldCheck className="h-3 w-3 text-confirmed" aria-hidden="true" />
               append-only · visible to leads
             </span>
           </div>
@@ -447,7 +447,7 @@ export default function AuditPage() {
                     {dayEvents.length}
                   </span>
                 </h2>
-                <ol className="relative border-l border-line/80 pl-0">
+                <ol className="relative border-l border-line pl-0">
                   {dayEvents.map((event) => (
                     <EventRow key={event.id} event={event} />
                   ))}

@@ -46,12 +46,14 @@ describe('P1 email verification is a complete, private journey', () => {
       provider: env.mailProvider,
       apiBase: env.mailApiBase,
       key: env.resendApiKey,
+      brevoKey: env.brevoApiKey,
       from: env.mailFrom,
       webhook: env.outboundWebhookUrl,
     };
     env.mailProvider = '';
     env.mailApiBase = 'http://127.0.0.1:1';
     env.resendApiKey = '';
+    env.brevoApiKey = '';
     env.outboundWebhookUrl = '';
     seeded = await seed();
     projectId = seeded.project.id;
@@ -62,6 +64,7 @@ describe('P1 email verification is a complete, private journey', () => {
     env.mailProvider = originalMail.provider;
     env.mailApiBase = originalMail.apiBase;
     env.resendApiKey = originalMail.key;
+    env.brevoApiKey = originalMail.brevoKey;
     env.mailFrom = originalMail.from;
     env.outboundWebhookUrl = originalMail.webhook;
   });
@@ -161,6 +164,64 @@ describe('P1 email verification is a complete, private journey', () => {
     } finally {
       await provider.close();
       await webhook.close();
+    }
+  });
+
+  it('sends the verification link through the Brevo transactional API', async () => {
+    const providerRequests = [];
+    const provider = await listen(async (req, res) => {
+      providerRequests.push({
+        url: req.url,
+        apiKey: req.headers['api-key'],
+        contentType: req.headers['content-type'],
+        body: JSON.parse(await readBody(req)),
+      });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end('{"messageId":"brevo_1"}');
+    });
+
+    env.mailProvider = 'brevo';
+    env.mailApiBase = provider.base;
+    env.brevoApiKey = 'xkeysib-test-key';
+    env.mailFrom = 'Threadline <no-reply@notify.threadline.test>';
+
+    try {
+      const register = await request(app).post('/api/auth/register').send({
+        email: 'p1-brevo@example.com',
+        name: 'Brevo Registrant',
+        password: PASSWORD,
+      });
+      expect(register.status).toBe(201);
+      expect(register.body.mailConfigured).toBe(true);
+      expect(JSON.stringify(register.body)).not.toContain('token=');
+      expect(JSON.stringify(register.body)).not.toContain('verificationUrl');
+
+      await whenVerificationMailIdle();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(providerRequests).toHaveLength(1);
+      expect(providerRequests[0].url).toBe('/v3/smtp/email');
+      expect(providerRequests[0].apiKey).toBe('xkeysib-test-key');
+      expect(providerRequests[0].contentType).toContain('application/json');
+      expect(providerRequests[0].body.sender).toEqual({
+        name: 'Threadline',
+        email: 'no-reply@notify.threadline.test',
+      });
+      expect(providerRequests[0].body.to).toEqual([
+        { email: 'p1-brevo@example.com', name: 'Brevo Registrant' },
+      ]);
+      expect(providerRequests[0].body.subject).toBe('Confirm your Threadline email address');
+      expect(providerRequests[0].body.textContent).toMatch(/\/verify-email\?token=/);
+      expect(providerRequests[0].body.textContent).toContain('p1-brevo@example.com');
+      expect(providerRequests[0].body.htmlContent).toMatch(/\/verify-email\?token=/);
+      expect(providerRequests[0].body.htmlContent).toContain('Brevo Registrant');
+
+      const user = await User.findOne({ email: 'p1-brevo@example.com' });
+      const record = await Delivery.findOne({ user: user._id, kind: 'auth.verify_email' }).lean();
+      expect(record.channel).toBe('email');
+      expect(record.status).toBe('sent');
+    } finally {
+      await provider.close();
     }
   });
 

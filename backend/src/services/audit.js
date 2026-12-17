@@ -193,6 +193,7 @@ export async function redactAuditEventsForViewer({ events, project, userId }) {
       return (
         String(clarification.askedBy) === String(userId) ||
         String(clarification.askedOf) === String(userId) ||
+        (clarification.answerers || []).some((id) => String(id) === String(userId)) ||
         canManageProject(project, userId)
       );
     }

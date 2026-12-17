@@ -76,7 +76,7 @@ function HandoverCard({ handover, currentUserId, onOpen }) {
                   {handover.status === 'draft' || handover.status === 'in_review' ? (
                     <span
                       className={
-                        handover.pendingCount > 0 ? 'font-medium text-amber-700' : 'text-emerald-700'
+                        handover.pendingCount > 0 ? 'font-medium text-inferred' : 'text-confirmed'
                       }
                     >
                       {handover.pendingCount > 0
@@ -85,7 +85,7 @@ function HandoverCard({ handover, currentUserId, onOpen }) {
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
-                      <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                      <CheckCircle2 className="h-3 w-3 text-confirmed" aria-hidden="true" />
                       {status.label}
                     </span>
                   )}
@@ -98,7 +98,7 @@ function HandoverCard({ handover, currentUserId, onOpen }) {
                 </span>
               )}
               {handover.status === 'acknowledged' && (
-                <span className="inline-flex items-center gap-1 text-emerald-700">
+                <span className="inline-flex items-center gap-1 text-confirmed">
                   <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                   Acknowledged {formatRelative(handover.acknowledgedAt)}
                 </span>
@@ -344,14 +344,14 @@ export default function HandoversPage() {
       )}
 
       {!project.incoming && (
-        <div className="mt-6 grid gap-2.5 sm:grid-cols-4">
+        <div className="mt-6 grid divide-y divide-line overflow-hidden rounded-[2px] border border-line bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           {[
             { icon: FileSignature, title: 'Draft', body: 'Author accepts, edits or rejects each item.' },
             { icon: Send, title: 'Submit', body: 'At least one item must be accepted or edited.' },
             { icon: CheckCircle2, title: 'Approve', body: 'A lead approves; the recipient cannot self-approve.' },
             { icon: Share2, title: 'Share', body: 'A 7-day link is issued. Access is rechecked at open.' },
           ].map((step) => (
-            <div key={step.title} className="rounded-lg border border-line bg-white/60 px-3 py-2.5">
+            <div key={step.title} className="px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[10.5px] font-semibold text-ink-soft">
                 <step.icon className="h-3 w-3 text-ink-faint" aria-hidden="true" />
                 {step.title}
@@ -386,7 +386,7 @@ export default function HandoversPage() {
         }
       >
         {recipients.length === 0 ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-[12px] leading-5 text-amber-900">
+          <div className="border-l-2 border-l-inferred bg-inferred/10 p-3.5 text-[12px] leading-5 text-inferred">
             This project has no other members. Add a recipient from{' '}
             <Link to={`/projects/${projectId}/people`} className="font-semibold underline">
               People &amp; settings
@@ -412,14 +412,12 @@ export default function HandoversPage() {
 
             <fieldset>
               <legend className="mb-1.5 text-[12px] font-semibold text-ink-soft">Template</legend>
-              <div className="space-y-1.5">
+              <div className="divide-y divide-line border-y border-line">
                 {Object.entries(TEMPLATES).map(([value, meta]) => (
                   <label
                     key={value}
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
-                      template === value
-                        ? 'border-brand-300 bg-brand-50/60 ring-1 ring-brand-200'
-                        : 'border-line bg-white hover:border-brand-200'
+                    className={`flex cursor-pointer items-start gap-2.5 px-2 py-3 transition ${
+                      template === value ? 'bg-brand-50' : 'hover:bg-paper'
                     }`}
                   >
                     <input
@@ -441,14 +439,14 @@ export default function HandoversPage() {
               </div>
             </fieldset>
 
-            <div className="flex items-start gap-2 rounded-lg border border-line bg-slate-50 px-3 py-2 text-[10.5px] leading-4 text-ink-muted">
+            <div className="flex items-start gap-2 border-t border-line pt-2.5 text-[10.5px] leading-4 text-ink-muted">
               <LockKeyhole className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
               Items citing a source the recipient cannot read are excluded entirely. The withheld
               tally is recomputed on the handover page for whoever is viewing it.
             </div>
 
             {createError && (
-              <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+              <p role="alert" className="border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[12px] text-critical">
                 {createError}
               </p>
             )}

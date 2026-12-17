@@ -386,7 +386,7 @@ async function ingestSourceJob(job) {
   const claimFilter = {
     _id: sourceId,
     deletedAt: null,
-    status: job.attempts > 1 ? { $in: ['queued', 'failed'] } : 'queued',
+    status: job.attempts > 1 ? { $in: ['queued', 'failed', 'processing'] } : 'queued',
   };
   const source = await Source.findOneAndUpdate(
     claimFilter,
@@ -397,7 +397,7 @@ async function ingestSourceJob(job) {
         ingestRunId: runId,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!source) {
     logger.info({ source: sourceId }, 'Skipped source job because the source is not queued');

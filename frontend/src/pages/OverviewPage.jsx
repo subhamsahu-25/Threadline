@@ -219,7 +219,7 @@ export default function OverviewPage() {
   if (loading && !data) {
     return (
       <div>
-        <div className="skeleton mb-6 h-16 w-2/3 rounded-lg" />
+        <div className="skeleton mb-6 h-16 w-2/3 rounded-[2px]" />
         <LoadingBlock rows={4} />
       </div>
     );
@@ -323,23 +323,19 @@ export default function OverviewPage() {
               {checklist[checklistDone]?.label || 'Finish setup'}
             </Badge>
           </div>
-          <ol className="mt-3 grid gap-2 sm:grid-cols-3">
+          <ol className="mt-3 grid divide-y divide-line border-t border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {checklist.map((step, index) => (
               <li key={step.key}>
                 <button
                   type="button"
                   onClick={step.onClick}
-                  className={`flex h-full w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition ${
-                    step.done
-                      ? 'border-emerald-200 bg-emerald-50/60 hover:border-emerald-300'
-                      : 'border-line bg-white hover:border-brand-200 hover:bg-brand-50/40'
-                  }`}
+                  className="flex h-full w-full items-start gap-2.5 px-2.5 py-2.5 text-left transition hover:bg-brand-50"
                 >
                   <span
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] border text-[10px] font-semibold ${
                       step.done
-                        ? 'border-emerald-600 bg-emerald-600 text-white'
-                        : 'border-line bg-slate-50 text-ink-muted'
+                        ? 'border-confirmed bg-confirmed text-surface'
+                        : 'border-line bg-paper text-ink-muted'
                     }`}
                   >
                     {step.done ? <CheckCircle2 className="h-3 w-3" /> : index + 1}
@@ -347,7 +343,7 @@ export default function OverviewPage() {
                   <span className="min-w-0">
                     <span
                       className={`block text-[11.5px] font-semibold ${
-                        step.done ? 'text-emerald-900' : 'text-ink'
+                        step.done ? 'text-confirmed' : 'text-ink'
                       }`}
                     >
                       {step.label}
@@ -364,13 +360,13 @@ export default function OverviewPage() {
       )}
 
       {myQuestions.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-violet-200 bg-violet-50/80 px-3.5 py-2.5 text-[12px] text-violet-900">
-          <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-violet-600" aria-hidden="true" />
+        <div className="mb-4 flex flex-wrap items-center gap-2 border-l-2 border-l-brand-600 bg-brand-50 px-3.5 py-2.5 text-[12px] text-brand-700">
+          <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-brand-700" aria-hidden="true" />
           <p className="flex-1">
             <span className="font-semibold">
               Questions for you ({myQuestions.length})
             </span>
-            <span className="text-violet-800/80">
+            <span className="text-brand-700">
               {' '}
               — the team is asking about details the sources never recorded. Your answers become
               person-confirmed evidence.
@@ -379,7 +375,7 @@ export default function OverviewPage() {
           <button
             type="button"
             onClick={() => navigate(`/projects/${projectId}/questions`)}
-            className="inline-flex items-center gap-1 rounded-md border border-violet-300 bg-white px-2 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-100"
+            className="inline-flex items-center gap-1 rounded-[2px] border border-brand-400 bg-surface px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100"
           >
             Answer now <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </button>
@@ -387,18 +383,18 @@ export default function OverviewPage() {
       )}
 
       {attentionCount > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12px] text-amber-900">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+        <div className="mb-4 flex flex-wrap items-center gap-2 border-l-2 border-l-inferred bg-inferred/10 px-3.5 py-2.5 text-[12px] text-inferred">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-inferred" aria-hidden="true" />
           <p className="flex-1">
             <span className="font-semibold">{attentionCount} state issue{attentionCount === 1 ? '' : 's'} need attention</span>
-            <span className="text-amber-800/80">
+            <span className="text-inferred">
               {' '}
               — {pluralize(data.conflicts?.length || 0, 'conflict')},{' '}
               {pluralize(data.ownershipGaps?.length || 0, 'ownership gap')}, and{' '}
               {pluralize(data.unverified?.length || 0, 'unverified item')}.
             </span>
           </p>
-          <span className="font-mono text-[10px] text-amber-700/80">
+          <span className="font-mono text-[10px] text-inferred">
             generated {formatRelative(data.generatedAt)}
           </span>
         </div>
@@ -474,7 +470,7 @@ export default function OverviewPage() {
               label="Open risks"
               value={counts.openRisks || 0}
               hint={counts.openRisks > 0 ? 'Require mitigation' : 'No open risks'}
-              tone={counts.openRisks > 0 ? 'text-orange-700' : 'text-ink'}
+              tone={counts.openRisks > 0 ? 'text-review' : 'text-ink'}
             />
             <Stat
               label="Open questions"
@@ -487,9 +483,9 @@ export default function OverviewPage() {
               hint="Recorded checkpoints"
             />
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-slate-50/70 px-3 py-2.5">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5 text-confirmed" aria-hidden="true" />
               {derived.verifiedTotal} of {derived.evidenceTotal} citations matched verbatim (
               {derived.verificationRate}%)
             </span>
@@ -503,8 +499,9 @@ export default function OverviewPage() {
           </div>
         </Card>
 
-        {data.checklist && (
-          <Card className="p-5 lg:col-span-8">
+        <div className="space-y-4 lg:col-span-8">
+          {data.checklist && (
+            <Card className="p-5">
             <SectionHeading
               eyebrow="Handover checklist"
               title={`12-point checklist · ${data.checklist.grade}`}
@@ -523,19 +520,19 @@ export default function OverviewPage() {
                 </Badge>
               }
             />
-            <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+            <ul className="mt-3 grid gap-x-5 border-t border-line sm:grid-cols-2">
               {(data.checklist.items || []).map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-start gap-2 rounded-lg border border-line bg-slate-50/60 px-2.5 py-2"
+                  className="flex items-start gap-2 border-b border-line py-2"
                 >
                   <span
-                    className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                    className={`mt-1 h-2 w-2 shrink-0 ${
                       item.status === 'covered'
-                        ? 'bg-emerald-500'
+                        ? 'bg-confirmed'
                         : item.status === 'partial'
-                          ? 'bg-amber-500'
-                          : 'bg-red-500'
+                          ? 'bg-inferred'
+                          : 'bg-critical'
                     }`}
                     aria-hidden="true"
                   />
@@ -551,12 +548,12 @@ export default function OverviewPage() {
               ))}
             </ul>
             {data.checklist.gaps?.length > 0 && (
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5">
-                <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-900">
+              <div className="mt-3 border-l-2 border-l-inferred bg-inferred/10 px-3 py-2.5">
+                <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-inferred">
                   <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
                   Questions to close the gaps
                 </p>
-                <ul className="mt-1.5 space-y-1 text-[11.5px] leading-4 text-amber-900">
+                <ul className="mt-1.5 space-y-1 text-[11.5px] leading-4 text-inferred">
                   {data.checklist.gaps.map((gap) => (
                     <li key={gap.id}>
                       <span className="font-semibold">{gap.label}:</span> {gap.question}
@@ -568,16 +565,16 @@ export default function OverviewPage() {
           </Card>
         )}
 
-        {data.evolution?.topics?.length > 0 && (
-          <Card className="p-5 lg:col-span-8">
+          {data.evolution?.topics?.length > 0 && (
+            <Card className="p-5">
             <SectionHeading
               eyebrow="Decision evolution"
               title="How claims changed over time"
               description={`${data.evolution.topics.length} topic(s) with ${data.evolution.totalVersions} version(s) traced across superseded and revised claims.`}
             />
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 divide-y divide-line">
               {data.evolution.topics.map((topic) => (
-                <div key={topic.topicKey} className="rounded-lg border border-line p-3">
+                <div key={topic.topicKey} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-[12px] font-semibold text-ink">
                       {topic.topic || topic.topicKey}
@@ -625,8 +622,8 @@ export default function OverviewPage() {
           </Card>
         )}
 
-        {data.conflicts?.length > 0 && (
-          <div className="space-y-3 lg:col-span-8" id="conflicts">
+          {data.conflicts?.length > 0 && (
+            <div className="space-y-3" id="conflicts">
             <SectionHeading
               eyebrow="Decision integrity"
               title="Conflicting decisions"
@@ -638,9 +635,9 @@ export default function OverviewPage() {
                 key={(conflict.claimIds || []).map(String).join('-') || conflict.topic}
                 className="overflow-hidden"
               >
-                <div className="flex flex-wrap items-center gap-2 border-b border-line bg-red-50/50 px-4 py-2.5">
-                  <GitCompareArrows className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
-                  <p className="text-[12px] font-semibold text-red-900">
+                <div className="flex flex-wrap items-center gap-2 border-b border-line bg-critical/10 px-4 py-2.5">
+                  <GitCompareArrows className="h-3.5 w-3.5 text-critical" aria-hidden="true" />
+                  <p className="text-[12px] font-semibold text-critical">
                     Sources disagree about “{conflict.topic || 'this topic'}”
                   </p>
                   <Badge tone="red" className="ml-auto">
@@ -665,7 +662,7 @@ export default function OverviewPage() {
                             <button
                               type="button"
                               onClick={() => setEvidenceId(citation.evidenceId)}
-                              className="ml-auto inline-flex items-center gap-1 rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[9.5px] text-brand-700 hover:border-brand-300 hover:bg-brand-50"
+                              className="ml-auto inline-flex items-center gap-1 rounded-[2px] border border-line bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-brand-700 hover:border-brand-300 hover:bg-brand-50"
                             >
                               <Scale className="h-2.5 w-2.5" aria-hidden="true" />
                               {citation.sourceName}
@@ -691,7 +688,7 @@ export default function OverviewPage() {
                     );
                   })}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-slate-50/70 px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-paper px-4 py-2.5">
                   <p className="text-[10.5px] text-ink-muted">
                     {canResolve
                       ? 'Confirm the current decision — superseded statements are excluded from future handovers.'
@@ -718,154 +715,10 @@ export default function OverviewPage() {
           </div>
         )}
 
-        <div className="space-y-3 lg:col-span-4">
-          <Card className="p-4">
-            <SectionHeading
-              eyebrow="Trace"
-              title="Recent activity"
-              action={
-                <button
-                  type="button"
-                  onClick={() => goToClaims()}
-                  className="text-[11px] font-semibold text-brand-700 hover:text-brand-900"
-                >
-                  View all
-                </button>
-              }
-            />
-            <ol className="mt-3 space-y-0.5">
-              {(data.timeline || []).slice(0, 7).map((claim) => {
-                const evidence = evidenceForClaim(claim);
-                return (
-                  <li key={claim.id}>
-                    <button
-                      type="button"
-                      onClick={() => evidence && setEvidenceId(evidence)}
-                      disabled={!evidence}
-                      className="group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition hover:bg-slate-50 disabled:cursor-default disabled:hover:bg-transparent"
-                    >
-                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-white text-ink-muted">
-                        <TypeIcon type={claim.type} className="h-3 w-3" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[11.5px] leading-4 text-ink-soft">
-                          {truncate(claim.statement, 92)}
-                        </span>
-                        <span className="mt-0.5 block font-mono text-[9.5px] text-ink-faint">
-                          {formatDate(claim.occurredAt)} · {claim.citations?.[0]?.sourceName || 'source'}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-              {(data.timeline || []).length === 0 && (
-                <li className="px-2 py-3 text-[11.5px] text-ink-muted">No claims extracted yet.</li>
-              )}
-            </ol>
-          </Card>
-
-          <Card className="p-4">
-            <SectionHeading eyebrow="Open work" title="Questions & risks" />
-            <div className="mt-3 space-y-3">
-              <div>
-                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                  <CircleHelp className="h-3 w-3" aria-hidden="true" /> Open questions
-                </p>
-                {(data.openQuestions || []).slice(0, showAllQuestions ? undefined : 3).map((claim) => (
-                  <button
-                    key={claim.id}
-                    type="button"
-                    onClick={() => {
-                      const evidence = evidenceForClaim(claim);
-                      if (evidence) setEvidenceId(evidence);
-                    }}
-                    className="mb-1 flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left text-[11.5px] leading-4 text-ink-soft hover:bg-slate-50"
-                  >
-                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-amber-500" />
-                    {truncate(claim.statement, 110)}
-                  </button>
-                ))}
-                {(data.openQuestions || []).length > 3 && (
-                  <ShowAllButton
-                    expanded={showAllQuestions}
-                    total={data.openQuestions.length}
-                    noun="questions"
-                    onToggle={() => setShowAllQuestions((value) => !value)}
-                  />
-                )}
-                {(data.openQuestions || []).length === 0 && (
-                  <p className="px-1.5 text-[11px] text-ink-muted">None recorded.</p>
-                )}
-              </div>
-              <div className="border-t border-line pt-2.5">
-                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                  <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Open risks
-                </p>
-                {(data.openRisks || []).slice(0, showAllRisks ? undefined : 3).map((claim) => (
-                  <button
-                    key={claim.id}
-                    type="button"
-                    onClick={() => {
-                      const evidence = evidenceForClaim(claim);
-                      if (evidence) setEvidenceId(evidence);
-                    }}
-                    className="mb-1 flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left text-[11.5px] leading-4 text-ink-soft hover:bg-slate-50"
-                  >
-                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-red-500" />
-                    {truncate(claim.statement, 110)}
-                  </button>
-                ))}
-                {(data.openRisks || []).length > 3 && (
-                  <ShowAllButton
-                    expanded={showAllRisks}
-                    total={data.openRisks.length}
-                    noun="risks"
-                    onToggle={() => setShowAllRisks((value) => !value)}
-                  />
-                )}
-                {(data.openRisks || []).length === 0 && (
-                  <p className="px-1.5 text-[11px] text-ink-muted">None recorded.</p>
-                )}
-              </div>
-              <div className="border-t border-line pt-2.5">
-                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                  <Ban className="h-3 w-3" aria-hidden="true" /> Blocked work
-                </p>
-                {(data.blockers || []).slice(0, showAllBlockers ? undefined : 3).map((claim) => (
-                  <button
-                    key={claim.id}
-                    type="button"
-                    onClick={() => {
-                      const evidence = evidenceForClaim(claim);
-                      if (evidence) setEvidenceId(evidence);
-                    }}
-                    className="mb-1 flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left text-[11.5px] leading-4 text-ink-soft hover:bg-slate-50"
-                  >
-                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-orange-500" />
-                    {truncate(claim.statement, 110)}
-                  </button>
-                ))}
-                {(data.blockers || []).length > 3 && (
-                  <ShowAllButton
-                    expanded={showAllBlockers}
-                    total={data.blockers.length}
-                    noun="blocked items"
-                    onToggle={() => setShowAllBlockers((value) => !value)}
-                  />
-                )}
-                {(data.blockers || []).length === 0 && (
-                  <p className="px-1.5 text-[11px] text-ink-muted">None recorded.</p>
-                )}
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {data.conflicts?.length === 0 && (
-          <Card className="self-start p-4 lg:col-span-8">
+          {data.conflicts?.length === 0 && (
+            <Card className="p-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] bg-confirmed/10 text-confirmed">
                 <GitCompareArrows className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
@@ -879,8 +732,8 @@ export default function OverviewPage() {
           </Card>
         )}
 
-        {data.ownershipGaps?.length > 0 && (
-          <div className="space-y-2.5 lg:col-span-8" id="gaps">
+          {data.ownershipGaps?.length > 0 && (
+            <div className="space-y-2.5" id="gaps">
             <SectionHeading
               eyebrow="Accountability"
               title="Ownership gaps"
@@ -891,7 +744,7 @@ export default function OverviewPage() {
               {data.ownershipGaps.map((claim) => (
                 <Card key={claim.id} className="p-3.5">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-50 text-amber-700">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-[2px] bg-inferred/10 text-inferred">
                       <UserRoundX className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -933,8 +786,8 @@ export default function OverviewPage() {
           </div>
         )}
 
-        {data.unverified?.length > 0 && (
-          <div className="space-y-2.5 lg:col-span-8" id="unverified">
+          {data.unverified?.length > 0 && (
+            <div className="space-y-2.5" id="unverified">
             <SectionHeading
               eyebrow="Evidence quality"
               title="Needs verification"
@@ -944,7 +797,7 @@ export default function OverviewPage() {
             {data.unverified.slice(0, showAllUnverified ? undefined : 4).map((claim) => (
               <Card key={claim.id} className="p-3.5">
                 <div className="flex items-start gap-2.5">
-                  <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
+                  <FileWarning className="mt-0.5 h-4 w-4 shrink-0 text-review" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[12.5px] leading-5 text-ink-soft">{claim.statement}</p>
                     <p className="mt-1 font-mono text-[9.5px] text-ink-faint">
@@ -977,10 +830,10 @@ export default function OverviewPage() {
           </div>
         )}
 
-        <div className="lg:col-span-8">
-          <Card className="p-4">
-            <SectionHeading
-              eyebrow="Inferred · separate from facts"
+          <div>
+            <Card className="p-4">
+              <SectionHeading
+                eyebrow="Inferred · separate from facts"
               title="Suggested next actions"
               description="Generated from the reconstructed state. These are recommendations, not claims extracted from a source."
               action={<Badge tone="violet">{data.nextActions?.length || 0}</Badge>}
@@ -1012,7 +865,7 @@ export default function OverviewPage() {
                       <button
                         type="button"
                         onClick={() => setEvidenceId(citation.evidenceId)}
-                        className="shrink-0 rounded border border-line px-1.5 py-0.5 font-mono text-[9.5px] text-ink-muted hover:border-brand-300 hover:text-brand-800"
+                        className="shrink-0 rounded-[2px] border border-line px-1.5 py-0.5 font-mono text-[9.5px] text-ink-muted hover:border-brand-300 hover:text-brand-800"
                       >
                         evidence
                       </button>
@@ -1053,9 +906,155 @@ export default function OverviewPage() {
           </Card>
         </div>
 
-        <Card className="p-4 lg:col-span-4">
+
+        </div>
+
+        <div className="space-y-3 lg:col-span-4">
+          <Card className="p-4">
+            <SectionHeading
+              eyebrow="Trace"
+              title="Recent activity"
+              action={
+                <button
+                  type="button"
+                  onClick={() => goToClaims()}
+                  className="text-[11px] font-semibold text-brand-700 hover:text-brand-900"
+                >
+                  View all
+                </button>
+              }
+            />
+            <ol className="mt-3 space-y-0.5">
+              {(data.timeline || []).slice(0, 7).map((claim) => {
+                const evidence = evidenceForClaim(claim);
+                return (
+                  <li key={claim.id}>
+                    <button
+                      type="button"
+                      onClick={() => evidence && setEvidenceId(evidence)}
+                      disabled={!evidence}
+                      className="group flex w-full items-start gap-2.5 rounded-[2px] px-2 py-2 text-left transition hover:bg-paper disabled:cursor-default disabled:hover:bg-transparent"
+                    >
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] bg-paper text-ink-muted">
+                        <TypeIcon type={claim.type} className="h-3 w-3" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[11.5px] leading-4 text-ink-soft">
+                          {truncate(claim.statement, 92)}
+                        </span>
+                        <span className="mt-0.5 block font-mono text-[9.5px] text-ink-faint">
+                          {formatDate(claim.occurredAt)} · {claim.citations?.[0]?.sourceName || 'source'}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {(data.timeline || []).length === 0 && (
+                <li className="px-2 py-3 text-[11.5px] text-ink-muted">No claims extracted yet.</li>
+              )}
+            </ol>
+          </Card>
+
+          <Card className="p-4">
+            <SectionHeading eyebrow="Open work" title="Questions & risks" />
+            <div className="mt-3 space-y-3">
+              <div>
+                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+                  <CircleHelp className="h-3 w-3" aria-hidden="true" /> Open questions
+                </p>
+                {(data.openQuestions || []).slice(0, showAllQuestions ? undefined : 3).map((claim) => (
+                  <button
+                    key={claim.id}
+                    type="button"
+                    onClick={() => {
+                      const evidence = evidenceForClaim(claim);
+                      if (evidence) setEvidenceId(evidence);
+                    }}
+                    className="mb-1 flex w-full items-start gap-2 rounded-[2px] px-1.5 py-1 text-left text-[11.5px] leading-4 text-ink-soft hover:bg-paper"
+                  >
+                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-inferred" />
+                    {truncate(claim.statement, 110)}
+                  </button>
+                ))}
+                {(data.openQuestions || []).length > 3 && (
+                  <ShowAllButton
+                    expanded={showAllQuestions}
+                    total={data.openQuestions.length}
+                    noun="questions"
+                    onToggle={() => setShowAllQuestions((value) => !value)}
+                  />
+                )}
+                {(data.openQuestions || []).length === 0 && (
+                  <p className="px-1.5 text-[11px] text-ink-muted">None recorded.</p>
+                )}
+              </div>
+              <div className="border-t border-line pt-2.5">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Open risks
+                </p>
+                {(data.openRisks || []).slice(0, showAllRisks ? undefined : 3).map((claim) => (
+                  <button
+                    key={claim.id}
+                    type="button"
+                    onClick={() => {
+                      const evidence = evidenceForClaim(claim);
+                      if (evidence) setEvidenceId(evidence);
+                    }}
+                    className="mb-1 flex w-full items-start gap-2 rounded-[2px] px-1.5 py-1 text-left text-[11.5px] leading-4 text-ink-soft hover:bg-paper"
+                  >
+                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-critical" />
+                    {truncate(claim.statement, 110)}
+                  </button>
+                ))}
+                {(data.openRisks || []).length > 3 && (
+                  <ShowAllButton
+                    expanded={showAllRisks}
+                    total={data.openRisks.length}
+                    noun="risks"
+                    onToggle={() => setShowAllRisks((value) => !value)}
+                  />
+                )}
+                {(data.openRisks || []).length === 0 && (
+                  <p className="px-1.5 text-[11px] text-ink-muted">None recorded.</p>
+                )}
+              </div>
+              <div className="border-t border-line pt-2.5">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+                  <Ban className="h-3 w-3" aria-hidden="true" /> Blocked work
+                </p>
+                {(data.blockers || []).slice(0, showAllBlockers ? undefined : 3).map((claim) => (
+                  <button
+                    key={claim.id}
+                    type="button"
+                    onClick={() => {
+                      const evidence = evidenceForClaim(claim);
+                      if (evidence) setEvidenceId(evidence);
+                    }}
+                    className="mb-1 flex w-full items-start gap-2 rounded-[2px] px-1.5 py-1 text-left text-[11.5px] leading-4 text-ink-soft hover:bg-paper"
+                  >
+                    <span className="mt-1.5 h-1 w-1 shrink-0 bg-review" />
+                    {truncate(claim.statement, 110)}
+                  </button>
+                ))}
+                {(data.blockers || []).length > 3 && (
+                  <ShowAllButton
+                    expanded={showAllBlockers}
+                    total={data.blockers.length}
+                    noun="blocked items"
+                    onToggle={() => setShowAllBlockers((value) => !value)}
+                  />
+                )}
+                {(data.blockers || []).length === 0 && (
+                  <p className="px-1.5 text-[11px] text-ink-muted">None recorded.</p>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <Card className="p-4">
           <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[2px] bg-confirmed/10 text-confirmed">
               <Timer className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <p className="text-[12px] font-semibold">Access &amp; evidence integrity</p>
@@ -1067,7 +1066,7 @@ export default function OverviewPage() {
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-ink-muted">Verbatim matches</dt>
-              <dd className="font-mono font-medium text-emerald-700">
+              <dd className="font-mono font-medium text-confirmed">
                 {derived.verifiedTotal}/{derived.evidenceTotal}
               </dd>
             </div>
@@ -1085,6 +1084,8 @@ export default function OverviewPage() {
             resolve to sources your role can read.
           </p>
         </Card>
+        </div>
+
       </div>
 
       {counts.total === 0 && (
@@ -1180,7 +1181,7 @@ export default function OverviewPage() {
                 />
               </Field>
             )}
-            <p className="rounded-lg border border-line bg-slate-50 px-3 py-2 text-[10.5px] leading-4 text-ink-muted">
+            <p className="border-t border-line pt-2.5 text-[10.5px] leading-4 text-ink-muted">
               {actionTarget.config.mode === 'done'
                 ? 'The item stays in the record with its citation; only its state changes to done.'
                 : actionTarget.config.mode === 'owner'
@@ -1225,7 +1226,7 @@ export default function OverviewPage() {
       >
         {conflictTarget && (
           <div className="space-y-3">
-            <div className="rounded-lg border border-line bg-slate-50 px-3 py-2.5">
+            <div className="border-l-2 border-l-brand-900 bg-paper px-3 py-2.5">
               <p className="eyebrow mb-1">Statement kept</p>
               <p className="text-[12px] leading-5 text-ink-soft">
                 {conflictTarget.statement.statement}

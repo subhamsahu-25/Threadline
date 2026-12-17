@@ -27,6 +27,14 @@ function list(name) {
 const DEV_JWT_SECRET = 'dev-only-insecure-secret-change-me';
 const nodeEnv = process.env.NODE_ENV || 'development';
 const productionEnv = nodeEnv === 'production';
+const declaredMailProvider = (process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+const mailProvider =
+  declaredMailProvider ||
+  (process.env.BREVO_API_KEY && !process.env.RESEND_API_KEY ? 'brevo' : '');
+const defaultMailApiBase = mailProvider === 'brevo' ? 'https://api.brevo.com' : 'https://api.resend.com';
+const brevoSender = process.env.BREVO_SENDER_EMAIL
+  ? `${process.env.BREVO_SENDER_NAME || 'Threadline'} <${process.env.BREVO_SENDER_EMAIL}>`
+  : '';
 
 export const env = {
   nodeEnv,
@@ -94,10 +102,14 @@ export const env = {
   // Transactional mail (verification links) goes to the address owner through
   // a provider API, never to the operator webhook: a webhook is a shared
   // channel, and a verification token must reach one mailbox only.
-  mailProvider: (process.env.MAIL_PROVIDER || '').trim().toLowerCase(),
-  mailApiBase: (process.env.MAIL_API_BASE || 'https://api.resend.com').replace(/\/+$/, ''),
+  mailProvider,
+  mailApiBase: (process.env.MAIL_API_BASE || defaultMailApiBase).replace(/\/+$/, ''),
   resendApiKey: process.env.RESEND_API_KEY || '',
-  mailFrom: process.env.MAIL_FROM || 'Threadline <no-reply@threadline.example>',
+  brevoApiKey: process.env.BREVO_API_KEY || '',
+  mailFrom:
+    process.env.MAIL_FROM ||
+    brevoSender ||
+    (mailProvider === 'brevo' ? '' : 'Threadline <no-reply@threadline.example>'),
   mailTimeoutMs: Math.max(1_000, int('MAIL_TIMEOUT_MS', 10_000)),
   handoverReminderEnabled: bool('HANDOVER_REMINDER_ENABLED', true),
   handoverReminderDays: Math.max(1, int('HANDOVER_REMINDER_DAYS', 3)),

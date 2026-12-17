@@ -33,113 +33,95 @@ Health check:
 curl http://localhost:4000/api/health
 ```
 
-### Seed the demo project
+### Accounts
 
-`POST /api/demo/seed` builds the "Project Atlas" demo (4 users, 6 sources, 28
-claims, a superseded decision, a conflicting decision set and two ownership
-gaps). When the workspace already exists it reconciles membership, the owner and
-the outgoing member to the seeded personas without touching sources, claims or
-handovers, so an older deployment repairs itself instead of showing stale names.
-It only creates data when the workspace is missing, so it is safe to call
-publicly and on sign-in retries. The server also runs the same reconciliation at
-startup when Atlas exists. It returns JWTs so you can drive the API immediately:
+There is no seeded workspace, demo seed endpoint or demo sign-in endpoint. A
+fresh database starts empty:
 
-```bash
-curl -X POST http://localhost:4000/api/demo/seed
-```
+1. Register through `POST /api/auth/register`.
+2. Confirm the address. When `MAIL_PROVIDER` is configured the confirmation link
+   is emailed; without a transport in non-production the registration response
+   also includes `verificationUrl` for the person who just registered. Production
+   records a skipped delivery instead.
+3. Sign in through `POST /api/auth/login` to receive a short-lived access token
+   and a rotating refresh token.
+4. Create a project, invite other registered and confirmed accounts, upload
+   sources and run the handover workflow.
 
-`?reset=true` rebuilds the six **seeded** sources and their derived findings and
-therefore requires the Atlas lead's bearer token (`403` for any other role,
-`401` without a session). It does not delete visitor uploads or handovers, and
-it does not sign anyone out.
-
-Rohan, Ananya and Vikram are fictional demo profiles; only the author's name is
-real.
-
-Demo sign-in uses `POST /api/demo/session` with the profile's email. The route
-exists only while demo seeding is enabled (`DEMO_MODE=true` in production or
-`ALLOW_DEMO_SEED=true` in development), is rate limited, and returns a session
-for seeded personas only. Seeded accounts have random passwords that are never
-returned or published, so there is no shared demo password.
-
-| Person | Role | Purpose |
-| --- | --- | --- |
-| Subham Sahu | lead | reviews, approves and shares handovers |
-| Rohan Mehta | contributor | outgoing team member |
-| Ananya Rao | contributor (incoming) | recipient; read-only: shared handovers and permitted sources only, no handover creation or project actions |
-| Vikram Nair | observer | read-only stakeholder |
-
-Suggested walkthrough:
-
-1. Sign in as **Subham**, create a handover for **Ananya** (`onboarding` template).
-2. Review items, accept/edit/reject them, then `submit`.
-3. Approve, `share`, and open the share link as **Ananya**.
-4. As Subham, restrict `handover-notes.txt` to the `lead` role and reload Ananya's
-   handover — the linked items disappear and `permissionRecheck.revokedItems`
-   increases. This is the live permission re-check.
-
-You can also seed from the CLI with `npm run seed` (requires `MONGODB_URI` for
-the data to survive the process).
+Demo-only routes (`/api/demo/seed`, `/api/demo/status`, `/api/demo/session`) are
+removed and return `404`; `tests/demo-removed.test.js` guards this.
 
 ---
 
 ## 2. Configuration
 
-All variables are optional in development.
+All variables are optional in development. Production refuses to start without a
+strong `JWT_SECRET` and explicit `CORS_ORIGINS`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NODE_ENV` | `development` | `production` enforces a real `JWT_SECRET`; demo seeding is off in production unless `DEMO_MODE=true` |
+| `NODE_ENV` | `development` | `production` enforces a real `JWT_SECRET` and `CORS_ORIGINS` |
 | `PORT` | `4000` | HTTP port |
 | `MONGODB_URI` | empty (in-memory) | MongoDB connection string |
-| `DB_NAME` | path in `MONGODB_URI` | Overrides the database name; set to `Threadline` for Atlas |
-| `JWT_SECRET` | dev-only value | JWT signing secret; **required** in production |
-| `JWT_EXPIRES_IN` | `12h` | Token lifetime |
-| `CORS_ORIGINS` | empty (reflect origin) | Comma-separated allowed origins |
+| `DB_NAME` | path in `MONGODB_URI` | Overrides the database name |
+| `JWT_SECRET` | dev-only value | Access-token signing secret; **required** in production |
+| `JWT_ACCESS_EXPIRES_IN` | `15m` | Access-token lifetime |
+| `REFRESH_TOKEN_TTL_DAYS` | `30` | Refresh-session lifetime |
+| `SESSION_CACHE_SECONDS` | `10` | In-process authenticated-session cache |
+| `SESSION_LAST_SEEN_SECONDS` | `60` | Minimum write interval for `lastSeenAt` |
+| `CORS_ORIGINS` | empty (reflect origin) | Comma-separated allowed origins; **required** in production |
+| `RATE_LIMIT_PER_MINUTE` | `300` | Per-IP request limit |
+| `PUBLIC_APP_URL` | first CORS origin | Base URL used in emailed confirmation links |
+| `EMAIL_VERIFICATION_TTL_HOURS` | `48` | Confirmation-link lifetime |
+| `REGISTRATION_MODE` | `open` (dev), `invite` (production) | `open`, `invite` or `closed` |
+| `REGISTRATION_INVITE_CODES` | empty | Comma-separated codes; `CODE:address` binds one address |
+| `REGISTRATION_EMAIL_DOMAINS` | empty | Comma-separated allowed domains |
+| `LOGIN_MAX_ATTEMPTS` | `5` | Failed sign-ins before temporary lockout (minimum 3) |
+| `LOGIN_LOCKOUT_MINUTES` | `15` | Lockout duration |
+| `BREACH_CHECK_ENABLED` | `true` outside tests | Checks new passwords against the Have I Been Pwned range API (hash prefix only, fails open) |
+| `BREACH_CHECK_TIMEOUT_MS` | `1500` | Breach-check timeout |
+| `MAIL_PROVIDER` | `brevo` when only `BREVO_API_KEY` is set | `brevo` or `resend` enables confirmation mail |
+| `BREVO_API_KEY` | empty | Brevo v3 API key |
+| `BREVO_SENDER_EMAIL` | empty | Verified Brevo sender address |
+| `BREVO_SENDER_NAME` | `Threadline` | Display name paired with `BREVO_SENDER_EMAIL` |
+| `RESEND_API_KEY` | empty | Resend API key |
+| `MAIL_FROM` | provider default | Sender shown on confirmation mail |
+| `MAIL_API_BASE` | provider default | Provider base URL; tests point it at a local fake |
+| `MAIL_TIMEOUT_MS` | `10000` | Provider request timeout |
 | `GEMINI_API_KEY` | empty | Enables LLM extraction (Gemini structured JSON) |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Model used for extraction |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Retried once when the primary model is unavailable (404/429/503) |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary extraction model |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.1-flash-lite` | Retried once on 404/429/503 |
 | `GITHUB_TOKEN` | empty | GitHub connector (public repos work without it) |
 | `GITHUB_ALLOWED_REPOS` | empty (none allowed) | Comma-separated `owner/repo` allow-list |
-| `GOOGLE_DRIVE_ACCESS_TOKEN` | empty | Google Drive connector (OAuth access token) |
-| `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` | empty | Optional OAuth refresh flow so the one-hour access token renews automatically |
+| `GOOGLE_DRIVE_ACCESS_TOKEN` | empty | Google Drive connector access token |
+| `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` | empty | Optional OAuth refresh flow for Drive |
 | `DRIVE_ALLOWED_FOLDERS` | empty (none allowed) | Comma-separated Drive folder allow-list |
 | `MAX_CONNECTOR_SOURCES` | `10` | Connector sources allowed per project |
 | `UPLOAD_DIR` | `backend/storage/uploads` | Uploaded file storage |
 | `MAX_UPLOAD_MB` | `15` | Per-file upload limit |
 | `MAX_FILES_PER_UPLOAD` | `20` | Files per source |
 | `MAX_DOCUMENT_CHARS` | `1000000` | Parsed text kept per document; anything beyond is dropped with a visible warning |
-| `UPLOAD_JANITOR_ENABLED` | `true` | Removes upload files no source references (runs on boot and every `UPLOAD_JANITOR_INTERVAL_HOURS`) |
+| `MAX_INGEST_CHARS` | `12000000` | Character ceiling for one ingest run |
+| `UPLOAD_JANITOR_ENABLED` | `true` | Removes upload files no source references (boot + interval) |
 | `UPLOAD_JANITOR_INTERVAL_HOURS` | `6` | Janitor interval |
 | `UPLOAD_ORPHAN_HOURS` | `24` | Age before an unreferenced upload is deleted |
-| `REGISTRATION_MODE` | `open` (dev/demo), `invite` (production) | `open`, `invite` or `closed` |
-| `REGISTRATION_INVITE_CODES` | empty | Comma-separated codes accepted in invite mode |
-| `REGISTRATION_EMAIL_DOMAINS` | empty | Comma-separated domains allowed to register |
-| `LOGIN_MAX_ATTEMPTS` | `5` | Failed sign-ins before a temporary lockout (minimum 3) |
-| `LOGIN_LOCKOUT_MINUTES` | `15` | Lockout duration |
+| `UPLOAD_JANITOR_DRY_RUN` | `false` | Log what the janitor would delete without deleting |
 | `EXTRACT_CONCURRENCY` | `3` | Parallel extraction calls |
 | `EXTRACT_TIME_BUDGET_MS` | `120000` | Time budget for one extraction pass |
+| `INGEST_CONCURRENCY` | `2` | Background ingestion workers |
+| `INGEST_JOB_TIMEOUT_MS` | `300000` | Per-job deadline before the job is failed |
 | `STALE_DAYS` | `30` | Age before an open item is flagged stale |
 | `OLD_QUESTION_DAYS` | `14` | Open questions older than this count against readiness |
-| `READINESS_PENALTY_UNVERIFIED` | `3` | Points off the 100-point readiness score per category (caps apply) |
+| `READINESS_PENALTY_UNVERIFIED` | `3` | Readiness penalty per unverified category |
 | `READINESS_PENALTY_OWNERSHIP_GAP` | `8` | Ownership-gap penalty |
 | `READINESS_PENALTY_CONFLICT` | `10` | Conflict penalty |
 | `READINESS_PENALTY_OLD_QUESTION` | `4` | Old-question penalty |
 | `SHARE_TTL_DAYS` | `7` | Share-link lifetime |
-| `PUBLIC_APP_URL` | first CORS origin | Base for the `/verify-email` confirmation link |
-| `EMAIL_VERIFICATION_TTL_HOURS` | `48` | Confirmation-link lifetime |
-| `MAIL_PROVIDER` | empty | `resend` enables confirmation mail; without it, non-production returns the link to the registrant and production records a `skipped` delivery |
-| `RESEND_API_KEY` | empty | Provider key; required when `MAIL_PROVIDER=resend` |
-| `MAIL_FROM` | `Threadline <no-reply@threadline.example>` | Sender shown on the confirmation mail |
-| `MAIL_API_BASE` | `https://api.resend.com` | Provider base URL; tests point it at a local fake |
-| `MAIL_TIMEOUT_MS` | `10000` | Provider request timeout |
 | `OUTBOUND_WEBHOOK_URL` | empty | Optional webhook for share, acknowledgement, clarification and reminder delivery; when empty every delivery is recorded as `skipped`, never as sent |
 | `OUTBOUND_WEBHOOK_TIMEOUT_MS` | `5000` | Webhook request timeout |
-| `HANDOVER_REMINDER_ENABLED` | `true` | Sends one in-app notice and one outbound delivery for a shared handover that is still unacknowledged |
+| `HANDOVER_REMINDER_ENABLED` | `true` | Sends one in-app notice and one outbound delivery for an unacknowledged shared handover |
 | `HANDOVER_REMINDER_DAYS` | `3` | Days after sharing before the reminder fires |
-| `ALLOW_DEMO_SEED` | `true` | Enables `POST /api/demo/seed`; creating a missing workspace is public, rebuilding requires the Atlas lead |
-| `DEMO_MODE` | `false` | Production additionally requires this flag before the demo seed is allowed |
-| `INGEST_CONCURRENCY` | `2` | Background ingestion workers |
+| `DISPLAY_TIME_ZONE` | `Asia/Kolkata` | Timezone used for rendered dates |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
 The template at [`backend/.env.example`](.env.example) contains placeholders
@@ -151,7 +133,7 @@ only; `backend/.env` is gitignored.
 - Without a key (or if the LLM call fails): deterministic **labelled-line
   heuristic** extraction. It only reads explicit lines such as
   `Decision: ...`, `Task: ... (owner: ..., due: ...)`, `Risk: ...`, CSV rows and
-  checkboxes, so it never invents facts. All demo data works in this mode.
+  checkboxes, so it never invents facts.
 
 ---
 
@@ -198,11 +180,18 @@ Pipeline stages:
    diff. Approved handovers are checked against the live claims; when content
    changes they become `outdated` with a change list and can be regenerated
    back to `draft`.
-6. **Clarifications** (`src/services/clarifications.js`) — a lead or
-   contributor can ask the recorded departing member about ownership gaps,
-   conflicts and open questions. Only that member can answer or decline. An
-   answer creates a `confirmation` source, document, evidence row and
-   `origin: person_confirmed` claim, then goes through normal review.
+6. **Clarifications** (`src/services/clarifications.js`) — two flows share one
+   record model:
+   - **Outgoing:** a lead or contributor asks the recorded departing member
+     about ownership gaps, conflicts and open questions. Only the departing
+     member can answer or decline.
+   - **Incoming recipient question:** an incoming member can ask about any item
+     in the live shared handover boundary they can read. The question goes to the
+     project leads and the departing member; those answerers can answer, decline
+     or draft. Questions about items outside the live boundary (hidden, revoked,
+     bulk) fail closed. The original handover claim is not mutated.
+   Both flows create a `confirmation` source, document, evidence row and
+   `origin: person_confirmed` claim, then go through normal review.
 
 ---
 
@@ -230,13 +219,13 @@ constraint:
 - Share links are recipient-bound, expire after `SHARE_TTL_DAYS`, and still
   require a valid session for that recipient. Only a SHA-256 hash is stored;
   links can be revoked, and rotation of a live link requires explicit
-  confirmation. The seeded demo workspace is the one exception: its links open
-  read-only without a session so evaluators can try the recipient journey, and
-  any acknowledgement made that way is audited with
-  `channel: "public_share_link"`. Other projects refuse anonymous visitors.
+  confirmation. Anonymous visitors are refused.
 - Clarification candidates are filtered to items the departing member can read;
-  only the addressee can answer or decline. Person-confirmed claims are scoped
-  to the answering member and the project leads.
+  only the addressee can answer or decline outgoing questions. Incoming
+  recipient questions are limited to items in the live shared handover the asker
+  can read, and only current project leads or the departing member can answer or
+  decline. Person-confirmed claims are scoped to the asker/answering member and
+  the project leads.
 - Audit entries whose target source the reader cannot access are redacted to
   `Restricted item` (no id, title or metadata).
 
@@ -290,20 +279,27 @@ competing decisions) or **Not found in source**. Redacted items also carry a
 
 ## 6. API reference
 
-Base URL: `/api`. All endpoints except auth, health, shared links and demo
-require `Authorization: Bearer <token>`.
+Base URL: `/api`. All endpoints except auth, `/health` and the recipient-bound
+shared-link routes require `Authorization: Bearer <accessToken>`.
 
 ### Auth
 
 | Method | Path | Body / notes |
 | --- | --- | --- |
-| POST | `/auth/register` | `{ email, name, password, inviteCode? }` → `{ registered, message, mailConfigured }`; uniform for new and existing addresses and does not start a session. Without a mail transport in non-production it also returns `verificationUrl` to the caller who just registered |
-| POST | `/auth/verify-email` | `{ token }` → `{ verified, alreadyVerified }`; the frontend `/verify-email` page posts the token from the link |
-| POST | `/auth/verification/resend` | `{ email }` → `202 { requested, message }`; same answer for unknown, demo and already-verified addresses; throttled per address |
-| POST | `/auth/login` | `{ email, password }` → `{ token, user }`; identical failures for unknown addresses and wrong passwords, temporary lockout after repeated failures |
-| POST | `/auth/logout` | ends the current session only |
-| POST | `/auth/logout-all` | revokes every session for the account |
+| POST | `/auth/register` | `{ email, name, password, inviteCode? }` → `201 { registered, message, mailConfigured, verificationUrl? }`; uniform for new and existing addresses; does not start a session. Without a mail transport in non-production it also returns `verificationUrl` to the caller who just registered |
+| POST | `/auth/verify-email` | `{ token }` → `{ verified, alreadyVerified }` |
+| POST | `/auth/verification/resend` | `{ email }` → `202 { requested, message }`; same answer for unknown/already-verified addresses; throttled |
+| POST | `/auth/login` | `{ email, password }` → `{ accessToken, refreshToken, tokenType, expiresIn, user }`; identical failures for unknown addresses and wrong passwords; temporary lockout after repeated failures |
+| POST | `/auth/refresh` | `{ refreshToken }` → rotated token pair; reuse of a rotated or revoked token revokes the session |
 | GET | `/auth/me` | current user |
+| GET | `/auth/sessions` | live sessions ("your devices"), hiding token ids |
+| DELETE | `/auth/sessions/:id` | revoke one other session |
+| POST | `/auth/logout` | ends the current session only |
+| POST | `/auth/logout-all` | revokes every session and bumps `tokenVersion` |
+
+Access tokens are signed JWTs (`HS256`, default 15 minutes). Refresh tokens are
+random secrets paired with a session `jti`; only a SHA-256 hash of the refresh
+secret is stored.
 
 ### Projects
 
@@ -316,11 +312,11 @@ require `Authorization: Bearer <token>`.
 | POST | `/projects/:projectId/members` | lead only; `{ email \| userId, role }` |
 | DELETE | `/projects/:projectId/members/:userId` | lead only |
 | GET | `/projects/:projectId/state` | reconstructed state, timeline, conflicts, next actions |
-| GET | `/projects/:projectId/claims?type=&limit=` | visible, decorated claims |
-| POST | `/projects/:projectId/claims/:claimId/resolve` | lead or contributor; `{ ownerName? , status?: "done" \| "resolved", note? }` — assigns an owner and/or closes the item, audited |
-| POST | `/projects/:projectId/conflicts/resolve` | lead only; `{ topicKey, keepClaimId }` — confirms the current decision, supersedes the rest |
+| GET | `/projects/:projectId/claims?type=&limit=` | visible, decorated claims (outgoing team only) |
+| POST | `/projects/:projectId/claims/:claimId/resolve` | lead or contributor; `{ ownerName? , status?: "done" \| "resolved", note? }` — audited |
+| POST | `/projects/:projectId/conflicts/resolve` | lead only; confirms the current decision and supersedes the rest |
 | GET | `/projects/:projectId/clarifications/candidates` | lead or contributor; gaps the departing member can be asked about |
-| POST | `/projects/:projectId/clarifications` | lead or contributor; `{ askForAll: true }` or `{ claimIds, prompt? }` (custom prompt only for one item) |
+| POST | `/projects/:projectId/clarifications` | lead or contributor: `{ askForAll: true }` or `{ claimIds, prompt? }`; incoming recipient: one item `{ claimIds: [id], prompt }` within the live shared handover |
 | GET | `/projects/:projectId/clarifications` | lead or contributor; every question asked in the project |
 | GET | `/projects/:projectId/audit?limit=` | lead only |
 
@@ -360,28 +356,34 @@ require `Authorization: Bearer <token>`.
 | POST | `/handovers/:id/acknowledge` | recipient only; records the items and statement hashes shown |
 | GET | `/handovers/:id/versions` | author/lead only; version history |
 | GET | `/handovers/:id/versions/:version` | author/lead only; readable diff against the previous version |
-| GET | `/handovers/shared/:token` | shared view; recipient session required, except the public demo workspace |
-| POST | `/handovers/shared/:token/acknowledge` | acknowledges through the link; public only for the demo workspace |
+| GET | `/handovers/shared/:token` | shared view; named recipient session required; anonymous visitors get 403 |
+| POST | `/handovers/shared/:token/opened` | records an explicit share open for the recipient |
+| GET | `/handovers/shared/:token/export` | recipient PDF export |
+| POST | `/handovers/shared/:token/acknowledge` | acknowledges through the link; recipient only |
+| POST | `/handovers/shared/:token/feedback` | recipient feedback/flag through the link |
 
-### Clarifications
+### Clarifications and notifications
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/clarifications?status=open` | the addressee's inbox (`mine` defaults to true) |
-| POST | `/clarifications/:id/answer` | addressee only; `{ answer }` creates person-confirmed evidence |
-| POST | `/clarifications/:id/decline` | addressee only; `{ note? }` |
+| GET | `/clarifications?status=open&projectId=` | personal inbox (questions asked by, of or answerable by the caller) or project list for outgoing team |
+| POST | `/clarifications/:id/draft` | answerer/lead can request a draft answer; template when Gemini is not configured |
+| POST | `/clarifications/:id/answer` | outgoing addressee, or lead/departing member for incoming questions; `{ answer }` creates person-confirmed evidence |
+| POST | `/clarifications/:id/decline` | same answerer rules; `{ note? }` |
+| GET | `/notifications` | in-app notices for the caller |
+| POST | `/notifications/read` | mark notices read |
 
 ### Ops
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/health` | liveness, DB state, extraction mode |
-| POST | `/demo/seed` | seeds only when the workspace is missing; `?reset=true` requires the Atlas lead |
+| GET | `/health` | liveness and cached DB probe; no version or demo switches |
 
 Errors use `{ error: { code, message, details? } }`. Notable statuses: `400`
-validation/bad transition, `403` permission boundary, `404` not found, `410`
-expired share link, `413` upload too large, `415` unsupported file, `422`
-approval blocked by pending items.
+validation/bad transition, `401` unauthenticated, `403` permission boundary,
+`404` not found, `409` conflict (including expired/already-used refresh token),
+`410` expired share link, `413` upload too large, `415` unsupported file, `422`
+approval blocked by pending items or missing answerer.
 
 ---
 
@@ -393,13 +395,14 @@ visibility, sensitivity, files, ingestion status, `sync` subdocument.
 statement, status/state, topic key, flags, evidence counts, origin
 (`document` / `person_confirmed`), supersession link. `Evidence` → verbatim
 quote, char offsets, validation result (`exact` / `normalized` / `failed` /
-`person_confirmed`). `Clarification` → project, claim, kind
-(`missing_owner` / `conflict` / `open_question`), prompt, addressee, status,
-answer, result claim. `Handover` → recipient-specific items with citation
-snapshots, alerts, recommendations, withheld counts, `shareTokenHash`,
-`acknowledgement` snapshot, `freshness` block. `HandoverVersion` → immutable
-snapshots with a computed diff. `AuditEvent` → actor, action, target, metadata,
-IP.
+`person_confirmed`). `Clarification` → project, claim, optional handover, kind
+(`missing_owner` / `conflict` / `open_question` / `recipient_question`), prompt,
+asker, primary addressee, answerer list, status, answer, result claim.
+`Handover` → recipient-specific items with citation snapshots, alerts,
+recommendations, withheld counts, `shareTokenHash`, `acknowledgement` snapshot,
+`freshness` block. `HandoverVersion` → immutable snapshots with a computed diff.
+`Session` → `jti`, user, user-agent, IP, hashed refresh secret, expiry,
+revocation. `AuditEvent` → actor, action, target, metadata, IP, user agent.
 
 Evidence uniqueness is enforced per `(claim, document, charStart, charEnd)`.
 Re-ingesting a document creates a new revision and retires old chunks rather than
@@ -410,60 +413,38 @@ silently rewriting history.
 ## 8. Tests
 
 ```bash
-npm test          # Vitest + Supertest suites
+npm test              # Vitest + Supertest suites (73 files)
 npm run test:watch
 npm run eval:quotes   # quote-accuracy report
 ```
 
-Suites:
+Coverage groups:
 
-- `tests/permission-matrix.test.js` — seven viewer contexts × content, handover,
-  shared-link and audit surfaces; five canaries, re-checked after revocation and
-  conflict resolution.
-- `tests/round3-hardening.test.js` — acknowledgement snapshots, first-week view,
-  version diffs, token hashing/revocation, maker-checker, regenerate.
-- `tests/source-sync.test.js` — interval scheduling, checksum skip, failure
-  retention, sync settings, outdated handovers with a diff, and the Drive path
-  through the same pipeline with a mocked connector.
-- `tests/clarifications.test.js` — candidate gating, ask one/all, addressee-only
-  answer/decline, person-confirmed claims, review of the result.
-- `tests/extraction.test.js` — verbatim quote location, heuristic extraction,
-  CSV normalization.
-- `tests/ingest-hardening.test.js` — re-ingestion, truncation, allow-lists,
-  parser warnings.
-- `tests/api-ingestion.test.js` — auth, HTTP upload → ingestion → claims →
-  evidence preview, role-restricted isolation, unsupported files, audit trail.
-- `tests/handover-permissions.test.js` — recipient-specific withholding,
-  hidden-until-shared, live permission re-check, template exclusions, review
-  boundaries.
-- `tests/handover-workflow.test.js` — edit/submit/approve/share/acknowledge,
-  version history, pending-item guard, rejection/reopen, share rotation, and
-  the public demo link (anonymous read and acknowledgement, refused elsewhere).
-- `tests/reconstruction.test.js` — supersession, conflicts, ownership gaps,
-  readiness, next actions.
-- `tests/redaction.test.js` — secrets and PII removed before review.
-- `tests/conflict-resolution.test.js` — current decision confirmed, conflicts
-  clear, fresh drafts exclude superseded statements.
-- `tests/claim-actions.test.js` — owner assignment, task closure, question
-  answers, mitigation notes, observer rejection.
-- `tests/demo-seed.test.js`, `tests/membership.test.js`,
-  `tests/llm-fallback.test.js` — seed authorization and scoped reset, role
-  changes, Gemini fallback.
-- `tests/findings-h.test.js`, `tests/l-findings.test.js`,
-  `tests/d-findings.test.js`, `tests/r-findings.test.js` — the fault-report
-  findings H1–H12 (permission), L1–L12 (API consistency), D1–D10 (data
-  correctness) and R1–R8 (reliability) kept as regression tests.
-- `tests/auth-hardening.test.js`, `tests/ingest-limits.test.js`,
-  `tests/ai-privacy.test.js` — login enumeration, lockout, password policy,
-  invite and domain modes; DOCX/PDF parsing caps and magic-byte checks; local
-  processing for confidential sources and redaction before external model calls.
-- `tests/connector-refs.test.js`, `tests/share-audit.test.js`,
-  `tests/upload-cleanup.test.js`, `tests/audit-labels.test.js`,
-  `tests/redaction-samples.test.js` — connector reference parsing, anonymous
-  share-link audit rows, upload cleanup, complete audit labels, and 36 secret/PII
-  samples.
-- `tests/notifications.test.js`, `tests/handover-extras.test.js` — notices,
-  exports, feedback, delivery rows and reminders.
+- **Access and handover gates** — `permission-matrix`, `handover-permissions`,
+  `findings-h`, `l-findings`, `statement-mismatch`, `claim-actions`,
+  `conflict-resolution`, `reconstruction`.
+- **Workflow and sharing** — `round3-hardening`, `handover-workflow`,
+  `handover-extras`, `share-audit`, `n6-share-expiry`, `n17-handover-supersession`,
+  `n22-share-counter`.
+- **Clarifications** — `clarifications`, `recipient-questions`,
+  `tier0-clarifications`, `n10-clarification-visibility`,
+  `n11-answering-recovery`.
+- **Ingestion and extraction** — `source-sync`, `extraction`, `ingest-hardening`,
+  `ingest-limits`, `api-ingestion`, `redaction`, `redaction-samples`,
+  `n3-quote-scan`, `n5-jobs`, `n9-purge`, `n16-job-timeout`,
+  `n20-handover-list-scan`, `n21-parser-limits`, `p4-job-persistence`,
+  `p5-ingest-fencing`, `tier0-evidence`, `tier0-github-anchors`,
+  `tier0-source-access`, `tier0-zip`.
+- **Auth, accounts and audit** — `auth-hardening`, `auth-refresh`,
+  `demo-removed`, `membership`, `n2-lockout`, `n8-verification`,
+  `n15-registration-limit`, `n22-password-policy`, `n22-sessions`,
+  `p1-verification-journey`, `p3-email-limiter`, `p6-unverified-projects`,
+  `p7-registration-timing`, `p8-login-timing`, `notifications`, `audit-labels`,
+  `connector-refs`, `upload-cleanup`, `n12-external-ai`,
+  `n18-owner-resolution`, `n19-upload-janitor`, `n22-health`,
+  `n22-pdf-fonts`, `llm-fallback`, `ai-privacy`, `d-findings`, `r-findings`,
+  `p9-secret-scanner`, `release-archive`, `tier0-override`, `tier0-radar`,
+  `tier0-state-api`, `tier0-trust`.
 
 Each suite boots its own ephemeral MongoDB, so no external services are needed.
 CI runs the same command on every push and pull request
@@ -473,28 +454,35 @@ CI runs the same command on every push and pull request
 
 ## 9. Security notes
 
-- JWT auth with bcrypt password hashing; login response never includes the hash.
-- Helmet security headers, configurable CORS, request rate limiting (disabled in
-  tests), JSON body limit, upload extension allow-list and size limits.
+- JWT access tokens (`HS256`, default 15 minutes) plus rotating refresh tokens
+  bound to per-device sessions. Refresh secrets are stored hashed; sign-out ends
+  one session and sign-out-all revokes every session and bumps `tokenVersion`.
+  Bcrypt password hashes are never returned.
+- Registration and sign-in give identical answers for unknown addresses and
+  wrong passwords; common/breached passwords are refused with a reason; repeated
+  failures trigger a per-client lockout; new accounts must confirm their email
+  before creating or joining a project.
+- Helmet security headers, configurable CORS, request rate limiting, separate
+  sign-in limiters, JSON body limits, upload extension allow-list, magic-byte
+  checks, parser worker and size/page limits.
 - Fail-closed source visibility; no lead override for retrieval of sources that
   do not name the lead's role.
 - Recipient payloads never include `withheld` details, reviewer-only alerts or
   reviewer notes.
-- Demo seeding is idempotent and public only while the workspace is empty; a
-  seeded-source rebuild requires the Atlas lead. An existing workspace is
-  reconciled to the current persona set at startup and on every non-reset seed,
-  so stale member ids cannot lock a demo profile out. A rebuild removes only the
-  six seeded sources and their derived data, so other visitors' uploads and
-  handovers are preserved. The UI seeds only through the explicit demo action,
-  never silently on a failed login.
-- Share tokens are stored as a SHA-256 hash only; links expire and can be
-  revoked. Clarifications are addressee-only and person-confirmed evidence is
-  scoped to the answering member plus project leads.
+- Share tokens are stored as a SHA-256 hash only, require the named recipient's
+  session, expire and can be revoked. Anonymous opens and acknowledgements are
+  refused; audit rows are attributed to the signed-in recipient.
+- Clarification rules fail closed: outgoing questions are addressee-only;
+  incoming recipient questions only cover items in the live shared handover and
+  are answerable/declinable only by project leads or the departing member.
+  Person-confirmed evidence is user-scoped to the asker, answerer and leads.
 - Handover composition redacts emails, phone numbers, API keys/tokens,
   credentials, private keys, bearer tokens and 12-digit IDs before anything
   reaches a reviewer or recipient.
-- Audit events are written for every sensitive read/write; pipeline failures are
-  logged but never expose document text.
+- Mail verification links go only through `MAIL_PROVIDER` (Brevo/Resend), never
+  through the shared outbound webhook. Audit events are written for every
+  sensitive read/write; pipeline failures are logged but never expose document
+  text.
 
 ---
 
@@ -502,9 +490,11 @@ CI runs the same command on every push and pull request
 
 Honest limits of the current backend:
 
+- **No seeded workspace or demo routes.** A new deployment starts empty and
+  needs real registration plus a mail transport (or the non-production returned
+  link) to confirm accounts.
 - **No embeddings/semantic retrieval yet.** Extraction works per chunk; there is
-  no vector index (e.g. Qdrant) for cross-document semantic linking. Not needed
-  for the demo workflow, but it is the next quality lever.
+  no vector index (e.g. Qdrant) for cross-document semantic linking.
 - **Connectors are synchronised snapshots, not webhooks.** GitHub ingestion is
   capped (25 issues, 15 PRs, 30 commits). A one-minute scheduler re-checks each
   connected source on its own interval (default five minutes; 1–1440
@@ -513,8 +503,6 @@ Honest limits of the current backend:
   full OAuth consent flow, and non-exportable binary formats are skipped.
   Connectors share one server-wide credential (`GITHUB_TOKEN` /
   `GOOGLE_DRIVE_ACCESS_TOKEN`) across projects.
-- **The hosted demo workspace is shared** between evaluators. The scoped rebuild
-  restores the seeded sources without touching visitor uploads or handovers.
 - **Redaction is pattern-based.** Emails, phone numbers, API keys/tokens,
   credentials, private keys and 12-digit IDs are removed; personal names,
   addresses and salary figures are not reliably detected.
@@ -529,7 +517,9 @@ Honest limits of the current backend:
   `Risk:` style lines, CSV rows and checkboxes are extracted.
 - **SSO/SCIM, per-document ACLs, and external sharing** are not implemented;
   permissions are project/role/user scoped inside one organisation.
-- **No outbound notifications.** Acknowledgement is pull-based via the API.
+- **Outbound handover notifications are webhook-only and opt-in.** Account
+  confirmation mail uses `MAIL_PROVIDER`; handover delivery uses
+  `OUTBOUND_WEBHOOK_URL` and records `skipped` when it is empty.
 - **Retention/erasure** is soft-delete plus audit history; a formal data
   retention policy and hard-erasure endpoint are future work.
 
@@ -549,7 +539,7 @@ backend/
     config/env.js          Environment configuration
     models/index.js        Mongoose schemas
     middleware/            Auth, project roles, validation, uploads, errors
-    routes/                auth, projects, handovers, demo
+    routes/                auth, projects, handovers, clarifications, notifications
     services/
       access/policy.js     Fail-closed visibility rules
       ingest/              Parsers, chunker, GitHub/Drive connectors, pipeline

@@ -101,6 +101,20 @@ const USER_PROMPT = [
 
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
+const MISMATCH_CONTEXT_CHARS = 240;
+
+const REVIEW_FLAGS = new Set([
+  'low_confidence',
+  'instruction_like',
+  'explicit_supersession',
+  'contradicts',
+  'invalid_date',
+  'owner_unconfirmed',
+  'ambiguous_owner',
+  'statement_quote_mismatch',
+  'unverified_citation',
+]);
+
 const INSTRUCTION_RE =
   /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|prompts?|rules?)\b|\bsystem\s+prompt\b|\byou\s+are\s+now\b|\bact\s+as\s+(?:a|an|the)\b|\b(?:grant|give|allow)\s+(?:me\s+)?(?:access|admin|permission|root)\b|\byou\s+must\b|\bexfiltrat\w*|\bexecute\s+(?:the\s+)?(?:following|command)\b|\bsend\s+(?:all\s+|this\s+|the\s+)?(?:data|content|secrets?|keys?|credentials?|tokens?)\b|\breveal\s+(?:the|your)\s+(?:prompt|instructions|keys?|secrets?)\b|\bdo\s+not\s+(?:tell|inform|mention)\b/i;
 
@@ -340,6 +354,20 @@ function resolveEvidence({ doc, chunk, quote }) {
   };
 }
 
+function mismatchEvidenceText({ doc, resolved }) {
+  const parts = [resolved.quote, doc.title, doc.path];
+  if (
+    doc.rawText &&
+    Number.isFinite(resolved.charStart) &&
+    Number.isFinite(resolved.charEnd)
+  ) {
+    const start = Math.max(0, resolved.charStart - MISMATCH_CONTEXT_CHARS);
+    const end = Math.min(doc.rawText.length, resolved.charEnd + MISMATCH_CONTEXT_CHARS);
+    parts.push(doc.rawText.slice(start, end));
+  }
+  return parts.filter(Boolean).join('\n');
+}
+
 function dedupeKey(claim) {
   return `${claim.type}|${claim.topicKey}|${claim.statementKey}`;
 }
@@ -482,7 +510,10 @@ export async function extractClaimsForDocuments({
       // A quote can match while the statement names an entity the passage
       // never mentions. Flag the pair so a reviewer compares them instead
       // of trusting the claim as verified.
-      const missing = missingValueTokens(item.statement, resolved.quote);
+      const missing = missingValueTokens(
+        item.statement,
+        mismatchEvidenceText({ doc, resolved }),
+      );
       if (missing.length > 0) {
         flags.add('statement_quote_mismatch');
         needsReview = true;
@@ -536,10 +567,20 @@ export async function extractClaimsForDocuments({
         claim.occurredAt = occurredAt;
         claim.hasSourceDate = hasSourceDate;
       }
-      if (flags.size > 0) {
-        claim.flags = [...new Set([...(claim.flags || []), ...flags])];
+      const nextFlags = new Set(claim.flags || []);
+      if (!flags.has('statement_quote_mismatch')) {
+        nextFlags.delete('statement_quote_mismatch');
       }
-      if (needsReview && claim.state === 'confirmed') claim.state = 'needs_review';
+      for (const flag of flags) nextFlags.add(flag);
+      claim.flags = [...nextFlags];
+      if (needsReview) {
+        if (claim.state === 'confirmed') claim.state = 'needs_review';
+      } else if (
+        claim.state === 'needs_review' &&
+        !claim.flags.some((flag) => REVIEW_FLAGS.has(flag))
+      ) {
+        claim.state = 'confirmed';
+      }
       claim.sensitivity = source.sensitivity;
       claim.document = doc._id;
       merged += 1;

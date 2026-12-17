@@ -1,6 +1,6 @@
 # Disclosure of AI Tools and Reused Material
 
-Living document — last updated 17 Nov 2026. Applies to every round of
+Living document — last updated 17 Dec 2026. Applies to every round of
 Threadline, not just the current one.
 
 Per the participation framework (rules on templates, AI assistance and
@@ -46,7 +46,7 @@ lucide-react. All are used per their published licenses.
 
 ## Data disclosure
 
-All demonstration data is synthetic and seeded by the application itself. The
-four demo people are fictional profiles: Rohan Mehta, Ananya Rao and Vikram Nair
-are invented, and only the author's name (Subham Sahu) is real. No confidential
-or workplace material was uploaded at any point.
+The repository contains no seeded demo accounts or production data. Names such
+as Rohan Mehta, Ananya Rao and Vikram Nair are fictional examples used in
+documentation, tests and synthetic fixtures; only the author's name (Subham
+Sahu) is real. No confidential or workplace material was uploaded at any point.

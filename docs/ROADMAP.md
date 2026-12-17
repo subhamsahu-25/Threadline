@@ -44,8 +44,8 @@ claimed as built.
 
 | Item | Why it matters | Risk |
 | --- | --- | --- |
-| Frontend component tests | The UI gate is the production build, a smoke test, a CI Playwright journey and an axe-core pass over 50 page/persona/viewport combinations; there is no component test suite. | Low–medium: test infrastructure and stable fixtures. |
-| Load and concurrency testing | Behaviour beyond demo scale is unmeasured. | Medium: needs a staging environment and representative data. |
+| Frontend component tests | The UI gate is the production build, a smoke test, CI Playwright journeys and an earlier axe-core pass; there is no component test suite, and the accessibility pass needs rerunning after the latest visual refresh. | Low–medium: test infrastructure and stable fixtures. |
+| Load and concurrency testing | A k6 script and two local smoke summaries exist under `loadtest/`, but they cover only health/read endpoints at small scale; behaviour under production load is unmeasured. | Medium: needs a staging environment and representative data. |
 | Extraction quality benchmark | Quote accuracy is measured; statement completeness and precision are not. | Medium: requires a labelled corpus. |
 
 ## Sequencing rationale

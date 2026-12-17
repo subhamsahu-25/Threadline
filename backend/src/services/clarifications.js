@@ -7,13 +7,21 @@ import {
   Clarification,
   Document,
   Evidence,
+  Handover,
   Project,
   Source,
   User,
 } from '../models/index.js';
-import { canContribute } from './access/policy.js';
+import {
+  canContribute,
+  canManageProject,
+  citationsVisibleTo,
+  isIncoming,
+} from './access/policy.js';
 import { recordAudit } from './audit.js';
 import { deliverOutbound } from './delivery.js';
+import { loadSourceMap } from './handover/sourceMap.js';
+import { handoverAccess } from './handover/workflow.js';
 import { leadIds, notify } from './notifications.js';
 import { buildStateForUser, loadVisibleClaims } from './projectState.js';
 
@@ -33,6 +41,8 @@ export function serializeClarification(clarification, extras = {}) {
     askedByName: data.askedByName || null,
     askedOf: data.askedOf ? String(data.askedOf) : null,
     askedOfName: data.askedOfName || null,
+    handoverId: data.handover ? String(data.handover) : null,
+    answerers: (data.answerers || []).map((id) => String(id)),
     createdAt: data.createdAt,
   };
 
@@ -49,6 +59,10 @@ export function serializeClarification(clarification, extras = {}) {
       answeredAt: data.answeredAt || null,
       declinedAt: data.declinedAt || null,
       declineNote: null,
+      answeredBy: null,
+      answeredByName: null,
+      declinedBy: null,
+      declinedByName: null,
       resultClaimId: null,
       restricted: true,
     };
@@ -63,6 +77,10 @@ export function serializeClarification(clarification, extras = {}) {
     answeredAt: data.answeredAt || null,
     declinedAt: data.declinedAt || null,
     declineNote: data.declineNote || null,
+    answeredBy: data.answeredBy ? String(data.answeredBy) : null,
+    answeredByName: data.answeredByName || null,
+    declinedBy: data.declinedBy ? String(data.declinedBy) : null,
+    declinedByName: data.declinedByName || null,
     resultClaimId: data.resultClaim ? String(data.resultClaim) : null,
     restricted: false,
   };
@@ -185,8 +203,121 @@ function riskOfCandidate(candidate, claimById, topicCounts) {
   };
 }
 
+async function buildRecipientCandidates({ project, actor }) {
+  const outgoing = await loadOutgoingMember(project);
+  const handovers = await Handover.find({
+    project: project._id,
+    recipient: actor._id,
+    status: { $in: ['shared', 'acknowledged'] },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  const visibleHandovers = handovers.filter((handover) =>
+    handoverAccess({ handover, project, user: actor }).canView,
+  );
+  if (visibleHandovers.length === 0) {
+    return {
+      outgoing: outgoing ? { id: String(outgoing.id), name: outgoing.name } : null,
+      canAsk: false,
+      members: [],
+      candidates: [],
+    };
+  }
+
+  const sourceById = await loadSourceMap(project._id);
+  const claimIds = visibleHandovers.flatMap((handover) =>
+    (handover.items || []).map((item) => item.claimId).filter(Boolean),
+  );
+  const liveClaims = claimIds.length
+    ? await Claim.find({ _id: { $in: claimIds }, project: project._id })
+        .select('_id status ownerName ownerUser retiredAt')
+        .lean()
+    : [];
+  const liveById = new Map(
+    liveClaims.map((claim) => [
+      String(claim._id),
+      {
+        status: claim.status,
+        ownerName: claim.ownerName || null,
+        retired: Boolean(claim.retiredAt),
+      },
+    ]),
+  );
+  const openOwn = claimIds.length
+    ? await Clarification.find({
+        project: project._id,
+        claim: { $in: claimIds },
+        kind: 'recipient_question',
+        status: 'open',
+        askedBy: actor._id,
+      })
+        .select('_id claim')
+        .lean()
+    : [];
+  const openByClaim = new Map(
+    openOwn.filter((entry) => entry.claim).map((entry) => [String(entry.claim), String(entry._id)]),
+  );
+
+  const seen = new Set();
+  const candidates = [];
+  for (const handover of visibleHandovers) {
+    for (const item of handover.items || []) {
+      if (!['accepted', 'edited'].includes(item.decision)) continue;
+      const claimId = String(item.claimId);
+      if (seen.has(claimId)) continue;
+      const live = liveById.get(claimId);
+      if (!live || live.retired || live.status === 'superseded') continue;
+      if (!citationsVisibleTo(item.citations, sourceById, project, actor._id)) continue;
+      const hasVerifiedEvidence = (item.citations || []).some(
+        (citation) => citation.validation !== 'failed',
+      );
+      if (!hasVerifiedEvidence && !item.acceptedWithoutEvidence) continue;
+      seen.add(claimId);
+      const statement =
+        item.decision === 'edited' && item.editedStatement
+          ? item.editedStatement
+          : item.statement;
+      const topic = item.topic || '';
+      candidates.push({
+        id: `recipient_question:${claimId}`,
+        kind: 'recipient_question',
+        claimId,
+        claim: {
+          id: claimId,
+          type: item.type || 'task',
+          statement,
+          topic,
+          topicKey: keyOf(topic),
+          status: live.status,
+          ownerName: live.ownerName,
+        },
+        handoverId: String(handover._id),
+        prompt: '',
+        answerOptions: [],
+        askable: true,
+        unaskableReason: null,
+        clarificationId: openByClaim.get(claimId) || null,
+        priority: 'P3',
+        riskScore: 0,
+        riskReasons: ['shared handover item'],
+        dependentCount: 0,
+      });
+    }
+  }
+
+  return {
+    outgoing: outgoing ? { id: String(outgoing.id), name: outgoing.name } : null,
+    canAsk: candidates.length > 0,
+    members: [],
+    candidates,
+  };
+}
+
 export async function buildClarificationCandidates({ project, actor }) {
   await recoverStaleAnswers({ projectId: project._id });
+  if (isIncoming(project, actor._id)) {
+    return buildRecipientCandidates({ project, actor });
+  }
   const outgoing = await loadOutgoingMember(project);
   if (!outgoing) {
     return {
@@ -329,13 +460,21 @@ function templateDraft(clarification, claim) {
     if (options.length === 1) return `I'd keep "${options[0]}" as the current decision.`;
     return `I'd keep the most recent version of this decision and mark the older one superseded.`;
   }
+  if (clarification.kind === 'recipient_question') {
+    return `Thanks for checking. I'll confirm the exact state of "${topic}" and who to contact for the handover.`;
+  }
   return `Short answer: this was still open when I left. I would confirm the latest state with the current owner before relying on "${topic}".`;
 }
 
 export async function draftClarification({ clarificationId, actor }) {
   const clarification = await Clarification.findById(clarificationId);
   if (!clarification) throw notFound('Clarification not found');
-  if (String(clarification.askedOf) !== String(actor._id)) {
+  if (clarification.kind === 'recipient_question') {
+    const project = await loadProjectForClarification(clarification);
+    if (!canActOnIncomingQuestion({ project, clarification, actor })) {
+      throw forbidden('Only the project leads or the departing member can draft an answer to this question');
+    }
+  } else if (String(clarification.askedOf) !== String(actor._id)) {
     throw forbidden('Only the person this question was addressed to can draft an answer');
   }
   if (clarification.status !== 'open') {
@@ -429,6 +568,107 @@ async function createClarificationRecord({ project, actor, outgoing, candidate, 
   return serializeClarification(record);
 }
 
+async function askRecipientQuestion({ project, actor, claimIds, askForAll, prompt }) {
+  if (askForAll) {
+    throw badRequest('Ask about one handover item at a time');
+  }
+  const requested = [...new Set((claimIds || []).map(String))];
+  if (requested.length === 0) {
+    throw badRequest('Choose a handover item to ask about');
+  }
+  if (requested.length > 1) {
+    throw badRequest('Ask about one handover item at a time');
+  }
+  const cleanPrompt = String(prompt ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 500);
+  if (!cleanPrompt) throw badRequest('A question prompt is required');
+
+  const { outgoing, candidates } = await buildRecipientCandidates({ project, actor });
+  const claimId = requested[0];
+  const candidate = candidates.find((entry) => entry.claimId === claimId);
+  if (!candidate) {
+    throw forbidden('You can only ask about items in the handover shared with you', {
+      claimId,
+      reason: 'outside_recipient_handover',
+    });
+  }
+  if (candidate.clarificationId) {
+    throw conflict('A question about this item is already open');
+  }
+
+  const leads = leadIds(project).map(String);
+  const answerers = [
+    ...new Set([...(outgoing ? [String(outgoing.id)] : []), ...leads]),
+  ];
+  if (answerers.length === 0) {
+    throw new AppError(422, 'no_answerer', 'There is nobody on the project who can answer this question');
+  }
+  const primaryId = outgoing ? String(outgoing.id) : answerers[0];
+  const members = await loadMembers(project);
+  const primaryMember = members.find((member) => String(member.id) === primaryId);
+  const primaryName = outgoing
+    ? outgoing.name
+    : primaryMember?.name || primaryMember?.email || 'Project lead';
+
+  const record = await Clarification.create({
+    project: project._id,
+    claim: candidate.claimId,
+    handover: candidate.handoverId,
+    kind: 'recipient_question',
+    prompt: cleanPrompt,
+    status: 'open',
+    askedBy: actor._id,
+    askedByName: actor.name,
+    askedOf: primaryId,
+    askedOfName: primaryName,
+    answerers,
+    answerOptions: [],
+    answerOptionClaimIds: [],
+  });
+
+  await recordAudit({
+    projectId: project._id,
+    actor,
+    action: 'clarification.asked',
+    targetType: 'clarification',
+    targetId: record._id,
+    targetLabel: truncate(record.prompt, 120),
+    meta: {
+      kind: 'recipient_question',
+      claimId: String(candidate.claimId),
+      handoverId: String(candidate.handoverId),
+      askedOf: primaryId,
+      answerers,
+    },
+    critical: true,
+  });
+
+  await notify({
+    project,
+    recipients: answerers,
+    type: 'clarification.asked',
+    entityType: 'clarification',
+    entityId: record._id,
+    actor,
+  });
+
+  await deliverOutbound({
+    projectId: project._id,
+    clarificationId: record._id,
+    kind: 'clarification.asked',
+    text: `A question from ${actor.name || 'an incoming recipient'} about ${project.name} is waiting for the project leads and departing member in Threadline.`,
+    createdBy: actor._id,
+  });
+
+  return {
+    outgoing: outgoing ? { id: String(outgoing.id), name: outgoing.name } : null,
+    clarifications: [serializeClarification(record)],
+    skipped: [],
+  };
+}
+
 export async function askClarifications({
   project,
   actor,
@@ -436,6 +676,9 @@ export async function askClarifications({
   askForAll = false,
   prompt,
 }) {
+  if (isIncoming(project, actor._id)) {
+    return askRecipientQuestion({ project, actor, claimIds, askForAll, prompt });
+  }
   const { outgoing, candidates } = await buildClarificationCandidates({ project, actor });
   if (!outgoing) {
     throw new AppError(422, 'no_outgoing_member', 'No departing member is recorded for this project');
@@ -549,6 +792,22 @@ async function deleteConfirmation(created) {
   await Source.deleteOne({ _id: created.source._id }).catch(() => {});
 }
 
+function recipientAnswerers(record) {
+  return [
+    ...new Set(
+      [record.askedOf ? String(record.askedOf) : null, ...(record.answerers || []).map(String)].filter(
+        Boolean,
+      ),
+    ),
+  ];
+}
+
+function canActOnIncomingQuestion({ project, clarification, actor }) {
+  if (!canContribute(project, actor)) return false;
+  if (canManageProject(project, actor)) return true;
+  return recipientAnswerers(clarification).includes(String(actor._id));
+}
+
 async function createConfirmation({
   project,
   clarification,
@@ -565,7 +824,14 @@ async function createConfirmation({
   const leads = (project.members || [])
     .filter((member) => member.role === 'lead')
     .map((member) => String(member.user?._id ?? member.user));
-  const users = [...new Set([String(actor._id), ...leads])];
+  const incomingAudience =
+    clarification.kind === 'recipient_question'
+      ? [
+          clarification.askedBy ? String(clarification.askedBy) : null,
+          ...recipientAnswerers(clarification),
+        ].filter(Boolean)
+      : [];
+  const users = [...new Set([String(actor._id), ...leads, ...incomingAudience])];
 
   let source;
   let document;
@@ -765,12 +1031,20 @@ async function loadClarificationForAction(clarificationId) {
 
 export async function answerClarification({ clarificationId, actor, answer, req }) {
   const existing = await loadClarificationForAction(clarificationId);
+  const incomingQuestion = existing.kind === 'recipient_question';
+  let project;
 
-  if (String(existing.askedOf) !== String(actor._id)) {
-    throw forbidden('Only the person this question was addressed to can answer it');
+  if (incomingQuestion) {
+    project = await loadProjectForClarification(existing);
+    if (!canActOnIncomingQuestion({ project, clarification: existing, actor })) {
+      throw forbidden('Only a project lead or the departing member can answer this question');
+    }
+  } else {
+    if (String(existing.askedOf) !== String(actor._id)) {
+      throw forbidden('Only the person this question was addressed to can answer it');
+    }
+    project = await loadProjectForClarification(existing);
   }
-
-  const project = await loadProjectForClarification(existing);
   // A member removed (or demoted to observer) since the question was asked
   // must not keep writing into the project.
   if (!canContribute(project, actor)) {
@@ -788,7 +1062,7 @@ export async function answerClarification({ clarificationId, actor, answer, req 
   const clarification = await Clarification.findOneAndUpdate(
     { _id: existing._id, status: 'open' },
     { $set: { status: 'answering', answeringAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!clarification) {
     throw conflict('This question has already been answered or declined');
@@ -826,7 +1100,34 @@ export async function answerClarification({ clarificationId, actor, answer, req 
       flags: claim.flags,
     };
 
-    if (clarification.kind === 'missing_owner') {
+    if (clarification.kind === 'recipient_question') {
+      created = await createConfirmation({
+        project,
+        clarification,
+        actor,
+        answer: safeAnswer,
+        type: 'decision',
+        statement: safeAnswer,
+        context: `Question: ${clarification.prompt}
+Item: ${claim.statement}`,
+        topic: claim.topic || claim.statement,
+      });
+
+      await recordAudit({
+        projectId: project._id,
+        actor,
+        action: 'claim.question_answered',
+        targetType: 'claim',
+        targetId: claim._id,
+        targetLabel: truncate(claim.statement, 120),
+        meta: {
+          clarificationId: String(clarification._id),
+          answer: truncate(safeAnswer, 200),
+        },
+        req,
+        critical: true,
+      });
+    } else if (clarification.kind === 'missing_owner') {
       const members = await loadMembers(project);
       const owner = resolveOwner(safeAnswer, members, clarification.askedOf);
       if (!owner) {
@@ -934,6 +1235,8 @@ export async function answerClarification({ clarificationId, actor, answer, req 
     clarification.status = 'answered';
     clarification.answer = redactText(safeAnswer).text;
     clarification.answeredAt = new Date();
+    clarification.answeredBy = actor._id;
+    clarification.answeredByName = actor.name;
     clarification.resultClaim = created.resultClaim._id;
     await clarification.save();
   } catch (error) {
@@ -965,7 +1268,9 @@ export async function answerClarification({ clarificationId, actor, answer, req 
 
   await notify({
     project,
-    recipients: [clarification.askedBy, ...leadIds(project)],
+    recipients: incomingQuestion
+      ? [clarification.askedBy, ...leadIds(project), ...recipientAnswerers(clarification)]
+      : [clarification.askedBy, ...leadIds(project)],
     type: 'clarification.answered',
     entityType: 'clarification',
     entityId: clarification._id,
@@ -990,12 +1295,20 @@ export async function answerClarification({ clarificationId, actor, answer, req 
 
 export async function declineClarification({ clarificationId, actor, note, req }) {
   const existing = await loadClarificationForAction(clarificationId);
+  const incomingQuestion = existing.kind === 'recipient_question';
+  let project;
 
-  if (String(existing.askedOf) !== String(actor._id)) {
-    throw forbidden('Only the person this question was addressed to can decline it');
+  if (incomingQuestion) {
+    project = await loadProjectForClarification(existing);
+    if (!canActOnIncomingQuestion({ project, clarification: existing, actor })) {
+      throw forbidden('Only a project lead or the departing member can decline this question');
+    }
+  } else {
+    if (String(existing.askedOf) !== String(actor._id)) {
+      throw forbidden('Only the person this question was addressed to can decline it');
+    }
+    project = await loadProjectForClarification(existing);
   }
-
-  const project = await loadProjectForClarification(existing);
   if (!canContribute(project, actor)) {
     throw forbidden('Only current contributors can decline this question');
   }
@@ -1012,10 +1325,12 @@ export async function declineClarification({ clarificationId, actor, note, req }
       $set: {
         status: 'declined',
         declinedAt: new Date(),
+        declinedBy: actor._id,
+        declinedByName: actor.name,
         ...(safeNote ? { declineNote: safeNote } : {}),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!clarification) {
     throw conflict('This question has already been answered or declined');
@@ -1024,7 +1339,7 @@ export async function declineClarification({ clarificationId, actor, note, req }
   const claim = clarification.claim
     ? await Claim.findOne({ _id: clarification.claim, project: project._id, retiredAt: null })
     : null;
-  if (claim) {
+  if (claim && !incomingQuestion) {
     claim.flags = [...new Set([...(claim.flags || []), 'clarification_declined'])];
     await claim.save();
   }
@@ -1047,7 +1362,9 @@ export async function declineClarification({ clarificationId, actor, note, req }
 
   await notify({
     project,
-    recipients: [clarification.askedBy, ...leadIds(project)],
+    recipients: incomingQuestion
+      ? [clarification.askedBy, ...leadIds(project), ...recipientAnswerers(clarification)]
+      : [clarification.askedBy, ...leadIds(project)],
     type: 'clarification.declined',
     entityType: 'clarification',
     entityId: clarification._id,
@@ -1064,17 +1381,51 @@ export async function declineClarification({ clarificationId, actor, note, req }
 export async function closeOpenClarificationsForMember({ project, userId, actor, req }) {
   const open = await Clarification.find({
     project: project._id,
-    askedOf: userId,
     status: 'open',
+    $or: [{ askedOf: userId }, { answerers: userId }],
   });
   if (open.length === 0) return 0;
 
-  await Clarification.updateMany(
-    { _id: { $in: open.map((record) => record._id) }, status: 'open' },
-    { $set: { status: 'closed' } },
+  const membersById = new Map(
+    (await loadMembers(project)).map((member) => [String(member.id), member]),
   );
-
+  let closed = 0;
   for (const record of open) {
+    if (record.kind === 'recipient_question') {
+      const remaining = [
+        ...new Set(
+          [record.askedOf ? String(record.askedOf) : null, ...(record.answerers || []).map(String)].filter(
+            Boolean,
+          ),
+        ),
+      ].filter((id) => id !== String(userId) && canContribute(project, id));
+      if (remaining.length > 0) {
+        const currentAskedOf = record.askedOf ? String(record.askedOf) : null;
+        const primaryId = remaining.includes(currentAskedOf) ? currentAskedOf : remaining[0];
+        const primaryMember = membersById.get(primaryId);
+        await Clarification.updateOne(
+          { _id: record._id, status: 'open' },
+          {
+            $set: {
+              answerers: remaining,
+              askedOf: primaryId,
+              askedOfName: primaryMember?.name || record.askedOfName || null,
+            },
+          },
+        );
+        continue;
+      }
+    } else if (String(record.askedOf) !== String(userId)) {
+      continue;
+    }
+
+    const result = await Clarification.updateOne(
+      { _id: record._id, status: 'open' },
+      { $set: { status: 'closed' } },
+    );
+    if (result.modifiedCount === 0) continue;
+    closed += 1;
+
     await recordAudit({
       projectId: project._id,
       actor,
@@ -1102,7 +1453,7 @@ export async function closeOpenClarificationsForMember({ project, userId, actor,
       });
     }
   }
-  return open.length;
+  return closed;
 }
 
 export async function listMyClarifications({ user, status }) {
@@ -1111,7 +1462,10 @@ export async function listMyClarifications({ user, status }) {
   const projectIds = projects.map((project) => project._id);
   const projectById = new Map(projects.map((project) => [String(project._id), project]));
 
-  const query = { askedOf: user._id, project: { $in: projectIds } };
+  const query = {
+    project: { $in: projectIds },
+    $or: [{ askedOf: user._id }, { askedBy: user._id }, { answerers: user._id }],
+  };
   if (status) query.status = status;
 
   const records = await Clarification.find(query).sort({ createdAt: -1 }).limit(100).lean();

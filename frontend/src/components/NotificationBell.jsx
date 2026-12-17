@@ -134,11 +134,11 @@ export default function NotificationBell() {
         aria-expanded={open}
         aria-label={label}
         title={label}
-        className="relative rounded-lg p-1.5 text-ink-muted transition hover:bg-slate-100 hover:text-ink"
+        className="relative rounded-[2px] p-1.5 text-ink-muted transition hover:bg-canvas hover:text-ink"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-800 px-1 font-mono text-[9px] font-semibold text-white">
+          <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-[2px] bg-brand-800 px-1 font-mono text-[9px] font-semibold text-surface">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -149,7 +149,7 @@ export default function NotificationBell() {
           ref={panelRef}
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(360px,calc(100vw-2rem))] rounded-xl border border-line bg-white shadow-lift"
+          className="absolute right-0 top-[calc(100%+10px)] z-[70] w-[min(360px,calc(100vw-2rem))] rounded-[2px] border border-line bg-surface"
         >
           <div className="flex items-baseline justify-between border-b border-line px-3.5 py-2.5">
             <p className="eyebrow">Notifications</p>
@@ -158,7 +158,7 @@ export default function NotificationBell() {
                 type="button"
                 onClick={markAll}
                 disabled={busy}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-brand-800 transition hover:bg-brand-50 disabled:opacity-60"
+                className="inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[10.5px] font-medium text-brand-800 transition hover:bg-brand-50 disabled:opacity-60"
               >
                 {busy ? (
                   <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -200,10 +200,10 @@ export default function NotificationBell() {
                   key={item.id}
                   type="button"
                   onClick={() => openNotification(item)}
-                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-50"
+                  className="flex w-full items-start gap-2.5 rounded-[2px] px-2.5 py-2 text-left transition hover:bg-paper"
                 >
                   <span
-                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 ${
                       item.readAt ? 'bg-transparent' : 'bg-brand-700'
                     }`}
                     aria-hidden="true"

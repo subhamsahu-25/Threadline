@@ -44,6 +44,12 @@ export default defineConfig({
         GEMINI_API_KEY: '',
         OUTBOUND_WEBHOOK_URL: '',
         HANDOVER_REMINDER_ENABLED: 'false',
+        MAIL_PROVIDER: '',
+        BREVO_API_KEY: '',
+        BREVO_SENDER_EMAIL: '',
+        BREVO_SENDER_NAME: '',
+        RESEND_API_KEY: '',
+        MAIL_FROM: '',
       },
     },
     {

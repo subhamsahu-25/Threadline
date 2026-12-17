@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { AppError, asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import { loadProject, requireProjectContributor, requireProjectLead } from '../middleware/project.js';
+import { loadProject, requireClarificationAsker, requireProjectContributor, requireProjectLead } from '../middleware/project.js';
 import { validate } from '../middleware/validate.js';
 import { Claim, Clarification, Document, Evidence, Handover, Notification, Project, Source, User } from '../models/index.js';
 import { canContribute, isIncoming, roleOf, sourceVisibleTo } from '../services/access/policy.js';
@@ -632,7 +632,7 @@ router.get(
 router.get(
   '/:projectId/clarifications/candidates',
   loadProject,
-  requireProjectContributor,
+  requireClarificationAsker,
   asyncHandler(async (req, res) => {
     const result = await buildClarificationCandidates({
       project: req.project,
@@ -645,7 +645,7 @@ router.get(
 router.post(
   '/:projectId/clarifications',
   loadProject,
-  requireProjectContributor,
+  requireClarificationAsker,
   validate({ body: askClarificationsSchema }),
   asyncHandler(async (req, res) => {
     const { claimIds, askForAll, prompt } = req.body;

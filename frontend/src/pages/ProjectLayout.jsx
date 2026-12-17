@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, CalendarClock, FileSignature, ShieldAlert } from 'lucide-react';
+import { ArrowUpRight, FileSignature, ShieldAlert } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAsync } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -48,7 +48,7 @@ export default function ProjectLayout() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="skeleton h-[68px] rounded-card" />
+        <div className="skeleton h-[68px] rounded-[2px]" />
         <LoadingBlock rows={3} />
       </div>
     );
@@ -58,7 +58,7 @@ export default function ProjectLayout() {
     const denied = error.status === 403;
     return (
       <div className="mx-auto max-w-xl py-12">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-white text-amber-600 shadow-sm">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-[2px] bg-surface text-inferred">
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
         </div>
         <h1 className="text-[24px] font-semibold">
@@ -89,7 +89,8 @@ export default function ProjectLayout() {
     section === 'sources' ||
     section.startsWith('sources/') ||
     section === 'handovers' ||
-    section.startsWith('handovers/');
+    section.startsWith('handovers/') ||
+    section === 'questions';
   if (incoming && !sectionAllowed) {
     return <Navigate to={`/projects/${project.id}/handovers`} replace />;
   }
@@ -100,11 +101,11 @@ export default function ProjectLayout() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-white/80 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-line border-t-2 border-t-brand-900 bg-surface px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <Link
             to={projectHome}
-            className="inline-flex h-7 items-center rounded-md bg-brand-900 px-2 font-mono text-[10.5px] font-semibold tracking-wide text-white"
+            className="inline-flex h-7 items-center rounded-[2px] bg-brand-900 px-2 font-mono text-[10.5px] font-semibold tracking-wide text-surface"
           >
             {project.key}
           </Link>
@@ -127,10 +128,10 @@ export default function ProjectLayout() {
         <div className="flex flex-wrap items-center gap-3">
           {!incoming && project.transition?.plannedDepartureAt && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[10.5px] font-medium text-ink-muted"
+              className="inline-flex items-center gap-1.5 rounded-[2px] border border-line bg-canvas px-2 py-1 font-mono text-[10px] font-medium text-ink-muted"
               title={`${project.transition.outgoingName || 'Outgoing owner'} departs ${formatDate(project.transition.plannedDepartureAt)}`}
             >
-              <CalendarClock className="h-3 w-3 text-amber-600" aria-hidden="true" />
+              <span className="h-1.5 w-1.5 shrink-0 bg-inferred" aria-hidden="true" />
               <span className="hidden sm:inline">{project.transition.outgoingName} · </span>
               {departure >= 0 ? `T-${departure}d` : `${Math.abs(departure)}d overdue`}
             </span>
@@ -138,7 +139,7 @@ export default function ProjectLayout() {
           {!incoming && (
             <Link
               to={`/projects/${project.id}/people`}
-              className="flex -space-x-1.5 rounded-full outline-offset-2"
+              className="flex -space-x-1.5 outline-offset-2"
               aria-label={`${project.members.length} project members — open People`}
               title="Project members"
             >
@@ -147,11 +148,11 @@ export default function ProjectLayout() {
                   key={member.userId}
                   name={member.name || member.email}
                   size="xs"
-                  className="ring-2 ring-white"
+                  className="outline outline-2 outline-surface"
                 />
               ))}
               {project.members.length > 4 && (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-200 font-mono text-[9px] font-semibold text-ink-soft ring-2 ring-white">
+                <span className="flex h-6 w-6 items-center justify-center rounded-[2px] bg-line font-mono text-[9px] font-semibold text-ink-soft outline outline-2 outline-surface">
                   +{project.members.length - 4}
                 </span>
               )}

@@ -8,7 +8,7 @@ export default function NotFoundPage() {
   return (
     <div className="mx-auto flex min-h-[55vh] max-w-lg items-center">
       <Card className="w-full p-8 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-slate-50 text-ink-muted">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[2px] bg-paper text-ink-muted">
           <Compass className="h-6 w-6" aria-hidden="true" />
         </div>
         <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-ink-faint">
@@ -25,7 +25,7 @@ export default function NotFoundPage() {
           </Button>
           <Link
             to="/app"
-            className="inline-flex h-9 items-center rounded-md px-3 text-[12.5px] font-semibold text-brand-700 transition hover:bg-brand-50"
+            className="inline-flex h-9 items-center rounded-[2px] px-3 text-[12.5px] font-semibold text-brand-700 transition hover:bg-brand-50"
           >
             Open workspace
           </Link>

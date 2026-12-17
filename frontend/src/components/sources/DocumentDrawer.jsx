@@ -81,13 +81,13 @@ export default function DocumentDrawer({ projectId, source, open, onClose }) {
                 </span>
               </div>
               {document.data.document.parseWarnings?.length > 0 && (
-                <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900">
+                <div className="mb-3 border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[11.5px] text-inferred">
                   {document.data.document.parseWarnings.map((warning) => (
                     <p key={warning}>{warning}</p>
                   ))}
                 </div>
               )}
-              <pre className="max-h-[62vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-white p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
+              <pre className="max-h-[62vh] overflow-auto whitespace-pre-wrap border-y border-line bg-paper p-4 font-mono text-[11.5px] leading-6 text-ink-soft">
                 {document.data.rawText}
               </pre>
             </div>
@@ -102,15 +102,15 @@ export default function DocumentDrawer({ projectId, source, open, onClose }) {
           ) : list.error ? (
             <ErrorState title="Could not load documents" error={list.error} />
           ) : list.data?.documents?.length ? (
-            <div className="space-y-2">
+            <div className="divide-y divide-line border-y border-line">
               {list.data.documents.map((document) => (
                 <button
                   key={document.id}
                   type="button"
                   onClick={() => openDocument(document.id)}
-                  className="flex w-full items-start gap-3 rounded-lg border border-line bg-white px-3.5 py-3 text-left transition hover:border-brand-300 hover:bg-brand-50/30"
+                  className="flex w-full items-start gap-3 px-1 py-3 text-left transition hover:bg-brand-50"
                 >
-                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-ink-muted">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] bg-canvas text-ink-muted">
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -120,7 +120,7 @@ export default function DocumentDrawer({ projectId, source, open, onClose }) {
                       {formatDateTime(document.occurredAt)}
                     </span>
                     {document.parseWarnings?.length > 0 && (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-amber-700">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-inferred">
                         <FileWarning className="h-3 w-3" /> {document.parseWarnings.length} parse warning(s)
                       </span>
                     )}

@@ -1,5 +1,5 @@
 import { AppError, asyncHandler, forbidden, notFound } from '../lib/errors.js';
-import { canContribute, canManageProject, roleOf } from '../services/access/policy.js';
+import { canContribute, canManageProject, isIncoming, roleOf } from '../services/access/policy.js';
 import { Project } from '../models/index.js';
 
 export async function getProjectForUser(projectId, user) {
@@ -32,6 +32,14 @@ export const requireProjectLead = asyncHandler(async (req, _res, next) => {
 export const requireProjectContributor = asyncHandler(async (req, _res, next) => {
   if (!req.project) throw new AppError(500, 'missing_project', 'loadProject must run first');
   if (!canContribute(req.project, req.user)) {
+    throw forbidden('Read-only members can see the project but cannot change its content');
+  }
+  next();
+});
+
+export const requireClarificationAsker = asyncHandler(async (req, _res, next) => {
+  if (!req.project) throw new AppError(500, 'missing_project', 'loadProject must run first');
+  if (!canContribute(req.project, req.user) && !isIncoming(req.project, req.user._id)) {
     throw forbidden('Read-only members can see the project but cannot change its content');
   }
   next();

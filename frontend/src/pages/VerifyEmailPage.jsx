@@ -66,14 +66,14 @@ export default function VerifyEmailPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
-      <main className="w-full max-w-[500px] rounded-2xl border border-line bg-white p-6 shadow-card">
-        <div className="flex items-center gap-3">
+      <main className="w-full max-w-[500px] border border-brand-900 border-t-4 border-t-brand-900 bg-surface p-6">
+        <div className="flex items-center gap-3 border-b border-dashed border-line-strong pb-4">
           <Link to="/" aria-label="Threadline home">
             <BrandMark className="h-10 w-10" />
           </Link>
           <div>
             <p className="font-display text-[17px] font-semibold leading-5">Threadline</p>
-            <p className="text-[10.5px] font-medium uppercase tracking-[0.18em] text-ink-faint">
+            <p className="mt-0.5 font-mono text-[8.5px] font-medium uppercase tracking-[0.14em] text-ink-muted">
               Email confirmation
             </p>
           </div>
@@ -90,10 +90,10 @@ export default function VerifyEmailPage() {
 
         {status === 'verified' && (
           <div className="mt-8" role="status">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <span className="flex h-11 w-11 items-center justify-center border-2 border-confirmed text-confirmed">
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </span>
-            <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">
+            <h1 className="mt-4 text-[26px] font-semibold tracking-[-0.02em]">
               Email confirmed
             </h1>
             <p className="mt-2 text-[13px] leading-6 text-ink-muted">
@@ -112,10 +112,10 @@ export default function VerifyEmailPage() {
 
         {(status === 'invalid' || status === 'missing') && (
           <div className="mt-8">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+            <span className="flex h-11 w-11 items-center justify-center border-2 border-inferred text-inferred">
               <ShieldAlert className="h-6 w-6" aria-hidden="true" />
             </span>
-            <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">
+            <h1 className="mt-4 text-[26px] font-semibold tracking-[-0.02em]">
               {status === 'missing' ? 'This link is incomplete' : 'This link has expired'}
             </h1>
             <p className="mt-2 text-[13px] leading-6 text-ink-muted">
@@ -145,7 +145,7 @@ export default function VerifyEmailPage() {
               </Button>
               {resent && (
                 <p
-                  className="rounded-md border border-line bg-paper px-3 py-2 text-[12px] leading-5 text-ink-muted"
+                  className="border-l-2 border-l-line-strong bg-paper px-3 py-2 text-[12px] leading-5 text-ink-muted"
                   role="status"
                 >
                   {resent}
@@ -155,7 +155,7 @@ export default function VerifyEmailPage() {
           </div>
         )}
 
-        <p className="mt-8 border-t border-line pt-4 text-[11.5px] text-ink-faint">
+        <p className="mt-8 border-t border-dashed border-line-strong pt-4 font-mono text-[10px] text-ink-muted">
           <Link to="/login" className="font-semibold text-brand-700 hover:text-brand-900">
             Back to sign in
           </Link>

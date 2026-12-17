@@ -73,7 +73,7 @@ export async function runDueSyncs({ now = new Date(), limit = 25 } = {}) {
         ],
       },
       { $set: { 'sync.nextAttemptAt': new Date(now.getTime() + intervalMinutes * 60_000) } },
-      { new: false },
+      { returnDocument: 'before' },
     );
     if (!reserved) continue;
     if (enqueue('sync_source', { sourceId: String(source._id) })) {

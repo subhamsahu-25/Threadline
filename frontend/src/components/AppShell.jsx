@@ -32,15 +32,15 @@ import { Avatar, Badge, Button, Modal, useDialogFocus } from './ui.jsx';
 export function BrandMark({ className = 'h-9 w-9' }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-xl bg-brand-900 text-white shadow-sm ${className}`}
+      className={`inline-flex items-center justify-center rounded-[2px] bg-brand-900 text-surface ${className}`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5">
         <path
           d="M5.5 5.5h6.2a4.1 4.1 0 1 1 0 8.2H8.7a4.1 4.1 0 1 0 0 8.2h9.8"
           stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
+          strokeWidth="1.8"
+          strokeLinecap="square"
         />
         <circle cx="5.5" cy="5.5" r="1.7" fill="currentColor" />
         <circle cx="18.5" cy="21.9" r="1.4" fill="currentColor" opacity="0.6" />
@@ -64,6 +64,7 @@ const PROJECT_NAV = [
 const MOBILE_NAV = PROJECT_NAV.filter((item) =>
   ['', 'sources', 'claims', 'handovers'].includes(item.to),
 );
+const INCOMING_NAV = ['sources', 'handovers', 'questions'];
 
 function NavItem({ item, projectId, onNavigate, count = 0 }) {
   const target = item.to ? `/projects/${projectId}/${item.to}` : `/projects/${projectId}`;
@@ -73,29 +74,29 @@ function NavItem({ item, projectId, onNavigate, count = 0 }) {
       end={item.end}
       onClick={onNavigate}
       className={({ isActive }) =>
-        `group flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition ${
+        `group flex h-9 items-center gap-2.5 rounded-[2px] border-l-2 px-3 text-[13px] font-medium transition ${
           isActive
-            ? 'bg-brand-50 text-brand-900 ring-1 ring-inset ring-brand-100'
-            : 'text-ink-muted hover:bg-slate-50 hover:text-ink'
+            ? 'border-l-brand-300 bg-brand-900 text-surface'
+            : 'border-l-transparent text-brand-200 hover:bg-brand-900 hover:text-surface'
         }`
       }
     >
       {({ isActive }) => (
         <>
           <item.icon
-            className={`h-4 w-4 ${isActive ? 'text-brand-700' : 'text-ink-faint group-hover:text-ink-muted'}`}
+            className={`h-4 w-4 ${isActive ? 'text-brand-300' : 'text-brand-400 group-hover:text-brand-200'}`}
             aria-hidden="true"
           />
           <span className="flex-1">{item.label}</span>
           {count > 0 ? (
             <span
-              className="rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-amber-800"
+              className="border border-brand-600 bg-brand-900 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-brand-100"
               aria-label={`${count} open questions for you`}
             >
               {count}
             </span>
           ) : (
-            isActive && <span className="h-1.5 w-1.5 rounded-full bg-brand-600" aria-hidden="true" />
+            isActive && <span className="h-1.5 w-1.5 bg-brand-300" aria-hidden="true" />
           )}
         </>
       )}
@@ -105,14 +106,14 @@ function NavItem({ item, projectId, onNavigate, count = 0 }) {
 
 function ProjectSwitcher({ project, projects, onChange }) {
   return (
-    <div className="rounded-card border border-line bg-white p-3 shadow-sm">
+    <div className="rounded-[2px] border border-brand-700 bg-brand-900 p-3">
       <div className="flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-900 font-mono text-[10px] font-semibold text-white">
+        <span className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-brand-500 font-mono text-[10px] font-semibold text-brand-100">
           {project.key?.slice(0, 4)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[12.5px] font-semibold leading-4">{project.name}</p>
-          <p className="text-[10.5px] text-ink-muted">
+          <p className="truncate text-[12.5px] font-semibold leading-4 text-surface">{project.name}</p>
+          <p className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-brand-300">
             {project.incoming ? 'Incoming recipient' : ROLE_LABELS[project.role] || 'Member'}
           </p>
         </div>
@@ -123,7 +124,7 @@ function ProjectSwitcher({ project, projects, onChange }) {
           <select
             value={project.id}
             onChange={(event) => onChange(event.target.value)}
-            className="h-8 w-full cursor-pointer rounded-md border border-line bg-slate-50 px-2 text-[11.5px] font-medium text-ink-soft focus:border-brand-500 focus:outline-none"
+            className="h-8 w-full cursor-pointer rounded-[2px] border border-brand-700 bg-brand-950 px-2 text-[11.5px] font-medium text-surface focus:border-brand-300 focus:outline-none"
           >
             {projects.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -168,30 +169,30 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
   }, [project?.id, user?.id]);
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-line bg-white/95 backdrop-blur lg:flex">
-      <div className="flex h-16 items-center gap-3 px-5">
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-brand-950 bg-brand-950 text-surface lg:flex">
+      <div className="flex h-16 items-center gap-3 border-b border-brand-900 px-5">
         <Link to="/app" className="flex items-center gap-3" aria-label="Threadline home">
-          <BrandMark />
+          <BrandMark className="h-9 w-9 border border-brand-700 text-brand-100" />
           <span>
-            <span className="block font-display text-[16px] font-semibold leading-5 tracking-tight">
+            <span className="block font-display text-[16px] font-semibold leading-5 tracking-tight text-surface">
               Threadline
             </span>
-            <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted">
+            <span className="block font-mono text-[8.5px] font-medium uppercase tracking-[0.14em] text-brand-300">
               Knowledge handover
             </span>
           </span>
         </Link>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pb-4">
+      <div className="flex-1 overflow-y-auto px-3 pb-4 pt-4">
         <Link
           to="/app"
           onClick={onNavigate}
-          className="mb-3 flex h-8 items-center gap-2 rounded-lg px-3 text-[12.5px] font-medium text-ink-muted transition hover:bg-slate-50 hover:text-ink"
+          className="mb-3 flex h-8 items-center gap-2 rounded-[2px] px-3 text-[12.5px] font-medium text-brand-200 transition hover:bg-brand-900 hover:text-surface"
         >
           <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
           All projects
-          <span className="ml-auto font-mono text-[10px] text-ink-faint">{projects.length}</span>
+          <span className="ml-auto font-mono text-[10px] text-brand-400">{projects.length}</span>
         </Link>
 
         {project ? (
@@ -205,12 +206,14 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
               }}
             />
             <nav className="mt-4" aria-label="Project sections">
-              <p className="eyebrow px-3 pb-1.5">{project.key} workspace</p>
+              <p className="px-3 pb-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-brand-400">
+                {project.key} workspace
+              </p>
               <div className="space-y-0.5">
                 {PROJECT_NAV.filter(
                   (item) =>
                     (!item.leadOnly || isLead) &&
-                    (!project.incoming || ['sources', 'handovers'].includes(item.to)),
+                    (!project.incoming || INCOMING_NAV.includes(item.to)),
                 ).map((item) => (
                   <NavItem
                     key={item.label}
@@ -223,26 +226,30 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
               </div>
             </nav>
 
-            <div className="mt-5 rounded-lg border border-line bg-slate-50/70 p-3">
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-soft">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+            <div className="mt-5 border-t border-brand-900 px-3 pt-3">
+              <p className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-brand-200">
+                <ShieldCheck className="h-3.5 w-3.5 text-brand-300" aria-hidden="true" />
                 Fail-closed access
               </p>
-              <p className="mt-1 text-[10.5px] leading-4 text-ink-muted">
+              <p className="mt-1.5 text-[10.5px] leading-4 text-brand-300">
                 Evidence and handover items are filtered per person at read time.
               </p>
             </div>
           </>
         ) : (
           <nav aria-label="Workspace">
-            <p className="eyebrow px-3 pb-1.5">Your workspace</p>
+            <p className="px-3 pb-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-brand-400">
+              Your workspace
+            </p>
             <NavLink
               to="/app"
               end
               onClick={onNavigate}
               className={({ isActive }) =>
-                `flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium ${
-                  isActive ? 'bg-brand-50 text-brand-900' : 'text-ink-muted hover:bg-slate-50'
+                `flex h-9 items-center gap-2.5 rounded-[2px] border-l-2 px-3 text-[13px] font-medium ${
+                  isActive
+                    ? 'border-l-brand-300 bg-brand-900 text-surface'
+                    : 'border-l-transparent text-brand-200 hover:bg-brand-900 hover:text-surface'
                 }`
               }
             >
@@ -251,16 +258,18 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
             </NavLink>
             {projects.length > 0 && (
               <div className="mt-4">
-                <p className="eyebrow px-3 pb-1.5">Recent</p>
+                <p className="px-3 pb-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-brand-400">
+                  Recent
+                </p>
                 <div className="space-y-0.5">
                   {projects.slice(0, 5).map((entry) => (
                     <Link
                       key={entry.id}
                       to={`/projects/${entry.id}`}
                       onClick={onNavigate}
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-ink-muted transition hover:bg-slate-50 hover:text-ink"
+                      className="flex items-center gap-2 rounded-[2px] px-3 py-2 text-[12px] text-brand-200 transition hover:bg-brand-900 hover:text-surface"
                     >
-                      <span className="font-mono text-[9.5px] font-semibold text-brand-700">
+                      <span className="font-mono text-[9.5px] font-semibold text-brand-300">
                         {entry.key}
                       </span>
                       <span className="truncate">{entry.name}</span>
@@ -273,17 +282,17 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
         )}
       </div>
 
-      <div className="border-t border-line p-3">
-        <div className="flex items-center gap-2.5 rounded-lg px-1 py-1">
+      <div className="border-t border-brand-900 p-3">
+        <div className="flex items-center gap-2.5 px-1 py-1">
           <Avatar name={user?.name} size="sm" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-semibold leading-4">{user?.name}</p>
-            <p className="truncate text-[10.5px] text-ink-muted">{user?.email}</p>
+            <p className="truncate text-[12px] font-semibold leading-4 text-surface">{user?.name}</p>
+            <p className="truncate font-mono text-[9.5px] text-brand-300">{user?.email}</p>
           </div>
           <button
             type="button"
             onClick={onDevices}
-            className="rounded-md p-1.5 text-ink-faint transition hover:bg-slate-100 hover:text-ink"
+            className="rounded-[2px] p-1.5 text-brand-300 transition hover:bg-brand-900 hover:text-surface"
             aria-label="Your devices"
             title="Your devices"
           >
@@ -292,7 +301,7 @@ function Sidebar({ project, projects, user, logout, onNavigate, onDevices }) {
           <button
             type="button"
             onClick={logout}
-            className="rounded-md p-1.5 text-ink-faint transition hover:bg-slate-100 hover:text-ink"
+            className="rounded-[2px] p-1.5 text-brand-300 transition hover:bg-brand-900 hover:text-surface"
             aria-label="Sign out"
             title="Sign out"
           >
@@ -325,35 +334,35 @@ function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) 
   };
   return (
     <div className="fixed inset-0 z-[65] lg:hidden">
-      <div className="absolute inset-0 bg-[#081422]/50" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-[#071c17]/50" onClick={onClose} aria-hidden="true" />
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label="Workspace menu"
         tabIndex={-1}
-        className="absolute inset-x-0 bottom-0 animate-fade-up rounded-t-2xl border-t border-line bg-white p-4 pb-8 shadow-lift outline-none"
+        className="absolute inset-x-0 bottom-0 animate-fade-up border-t-2 border-brand-900 bg-surface p-4 pb-8 outline-none"
       >
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <p className="font-display text-[15px] font-semibold">{project ? project.key : 'Threadline'}</p>
+            <p className="font-display text-[17px] font-semibold">{project ? project.key : 'Threadline'}</p>
             <p className="text-[11.5px] text-ink-muted">{project ? project.name : 'Workspace menu'}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-2 text-ink-muted hover:bg-slate-100"
+            className="rounded-[2px] p-2 text-ink-muted hover:bg-brand-50"
             aria-label="Close menu"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {project && isLead && (
             <button
               type="button"
               onClick={() => go(`/projects/${project.id}/audit`)}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-slate-50"
+              className="flex w-full items-center gap-3 rounded-[2px] px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-brand-50"
             >
               <ScrollText className="h-4 w-4 text-ink-muted" /> Audit log
             </button>
@@ -362,7 +371,7 @@ function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) 
             <button
               type="button"
               onClick={() => go(`/projects/${project.id}/questions`)}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-slate-50"
+              className="flex w-full items-center gap-3 rounded-[2px] px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-brand-50"
             >
               <MessageSquareText className="h-4 w-4 text-ink-muted" /> Questions
             </button>
@@ -371,7 +380,7 @@ function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) 
             <button
               type="button"
               onClick={() => go(`/projects/${project.id}/people`)}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-slate-50"
+              className="flex w-full items-center gap-3 rounded-[2px] px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-brand-50"
             >
               <Users className="h-4 w-4 text-ink-muted" /> People & settings
             </button>
@@ -379,7 +388,7 @@ function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) 
           <button
             type="button"
             onClick={() => go('/app')}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-slate-50"
+            className="flex w-full items-center gap-3 rounded-[2px] px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-brand-50"
           >
             <ArrowLeftRight className="h-4 w-4 text-ink-muted" /> Switch project
           </button>
@@ -389,14 +398,14 @@ function MobileMoreSheet({ open, onClose, project, logout, isLead, onDevices }) 
               onClose();
               onDevices();
             }}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-slate-50"
+            className="flex w-full items-center gap-3 rounded-[2px] px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft hover:bg-brand-50"
           >
             <MonitorSmartphone className="h-4 w-4 text-ink-muted" /> Your devices
           </button>
           <button
             type="button"
             onClick={logout}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium text-red-600 hover:bg-red-50"
+            className="flex w-full items-center gap-3 rounded-[2px] px-3 py-2.5 text-left text-[13px] font-medium text-critical hover:bg-critical/10"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </button>
@@ -458,17 +467,17 @@ function DevicesDialog({ open, onClose }) {
       ) : sessions.length === 0 ? (
         <p className="text-[12px] text-ink-muted">No active sessions were found.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-line border-y border-line">
           {sessions.map((session) => (
             <li
               key={session.id}
-              className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2.5"
+              className="flex items-start justify-between gap-3 py-2.5"
             >
               <div className="min-w-0">
                 <p className="truncate text-[12px] font-semibold text-ink">
                   {session.userAgent}
                   {session.current && (
-                    <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-brand-700">
+                    <span className="ml-2 border border-brand-200 bg-brand-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-brand-700">
                       This device
                     </span>
                   )}
@@ -520,7 +529,7 @@ export default function AppShell() {
       <div className="min-h-screen">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:shadow-lift"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-[2px] focus:border focus:border-brand-900 focus:bg-surface focus:px-4 focus:py-2 focus:text-sm"
         >
           Skip to content
         </a>
@@ -534,9 +543,9 @@ export default function AppShell() {
           onNavigate={() => setMoreOpen(false)}
         />
 
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface px-4 lg:hidden">
           <Link to="/app" className="flex min-w-0 items-center gap-2.5">
-            <BrandMark className="h-8 w-8 rounded-lg" />
+            <BrandMark className="h-8 w-8" />
             <span className="font-display text-[15px] font-semibold leading-4">Threadline</span>
             {project && <Badge tone="navy">{project.key}</Badge>}
           </Link>
@@ -554,7 +563,7 @@ export default function AppShell() {
         <div
           role="region"
           aria-label="Project context"
-          className="hidden h-14 items-center justify-between border-b border-line bg-canvas/80 px-8 backdrop-blur lg:sticky lg:top-0 lg:z-30 lg:flex lg:pl-72"
+          className="hidden h-14 items-center justify-between border-b border-line bg-surface px-8 lg:sticky lg:top-0 lg:z-30 lg:flex lg:pl-72"
         >
           <div className="flex min-w-0 items-center gap-2 text-[12px]">
             <Link to="/app" className="font-medium text-ink-muted transition hover:text-ink">
@@ -583,13 +592,13 @@ export default function AppShell() {
           <div className="flex shrink-0 items-center gap-3">
             <NotificationBell />
             {!project?.incoming && departure !== null && (
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[10.5px] font-medium text-amber-800">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap bg-inferred/10 px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-inferred">
                 <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
                 {departure >= 0 ? `Handover due in ${departure}d` : `Handover ${Math.abs(departure)}d overdue`}
               </span>
             )}
-            <span className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-1 font-mono text-[10.5px] text-ink-muted xl:inline-flex">
-              <ShieldCheck className="h-3 w-3 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="hidden items-center gap-1.5 whitespace-nowrap border-l-2 border-l-line-strong px-2 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted xl:inline-flex">
+              <ShieldCheck className="h-3 w-3 shrink-0 text-confirmed" aria-hidden="true" />
               Permission-aware
             </span>
             <div className="flex shrink-0 items-center gap-2 border-l border-line pl-3">
@@ -620,14 +629,14 @@ export default function AppShell() {
 
         {inProject && (
           <nav
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-line-strong bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
             aria-label="Project sections"
           >
             <div
-              className={`mx-auto grid max-w-lg ${project?.incoming ? 'grid-cols-3' : 'grid-cols-5'}`}
+              className={`mx-auto grid max-w-lg ${project?.incoming ? 'grid-cols-4' : 'grid-cols-5'}`}
             >
               {(project?.incoming
-                ? MOBILE_NAV.filter((item) => ['sources', 'handovers'].includes(item.to))
+                ? PROJECT_NAV.filter((item) => INCOMING_NAV.includes(item.to))
                 : MOBILE_NAV
               ).map((item) => {
                 const target = item.to
@@ -647,8 +656,8 @@ export default function AppShell() {
                     {({ isActive }) => (
                       <>
                         <span
-                          className={`flex h-7 w-9 items-center justify-center rounded-lg ${
-                            isActive ? 'bg-brand-50' : ''
+                          className={`flex h-7 w-9 items-center justify-center rounded-[2px] ${
+                            isActive ? 'bg-brand-900 text-surface' : ''
                           }`}
                         >
                           <item.icon className="h-4 w-4" aria-hidden="true" />
@@ -664,7 +673,7 @@ export default function AppShell() {
                 onClick={() => setMoreOpen(true)}
                 className="flex flex-col items-center gap-1 py-2 text-[9.5px] font-semibold text-ink-muted"
               >
-                <span className="flex h-7 w-9 items-center justify-center rounded-lg">
+                <span className="flex h-7 w-9 items-center justify-center rounded-[2px]">
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 </span>
                 More

@@ -12,6 +12,7 @@ import {
   Info,
   LockKeyhole,
   MessageSquare,
+  MessageSquareText,
   Send,
   ShieldCheck,
   Sparkles,
@@ -25,7 +26,7 @@ import { CitationList } from './ClaimCard.jsx';
 import EvidenceDrawer from './EvidenceDrawer.jsx';
 import { Badge, Button, Card, EmptyState, Field, Modal, SectionHeading, Textarea } from './ui.jsx';
 
-function ReadOnlyItem({ item, onEvidence, onFlag }) {
+function ReadOnlyItem({ item, onEvidence, onFlag, onAsk }) {
   const edited = item.decision === 'edited';
   const certainty = evidenceStatus(item);
   return (
@@ -64,14 +65,14 @@ function ReadOnlyItem({ item, onEvidence, onFlag }) {
       </div>
       <p className="mt-2.5 text-[13px] font-medium leading-6 text-ink">{item.statement}</p>
       {item.origin === 'person_confirmed' && (
-        <p className="mt-1 flex items-center gap-1 text-[10.5px] text-violet-800">
+        <p className="mt-1 flex items-center gap-1 text-[10.5px] text-brand-700">
           <BadgeCheck className="h-3 w-3" aria-hidden="true" />
           Confirmed by {item.confirmedByName || 'a teammate'}
           {item.confirmedAt ? ` · ${formatDate(item.confirmedAt)}` : ''}
         </p>
       )}
       {item.changedSinceApproval && (
-        <p className="mt-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10.5px] leading-4 text-amber-900">
+        <p className="mt-2 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5 text-[10.5px] leading-4 text-inferred">
           Current state: {item.status}
           {item.previousStatus && item.previousStatus !== item.status
             ? ` (was ${item.previousStatus})`
@@ -83,11 +84,11 @@ function ReadOnlyItem({ item, onEvidence, onFlag }) {
         </p>
       )}
       {item.resolutionNote && (
-        <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-2.5 py-2">
-          <p className="font-mono text-[9px] uppercase tracking-wider text-emerald-800">
+        <div className="mt-2 border-l-2 border-l-confirmed bg-confirmed/10 px-2.5 py-2">
+          <p className="font-mono text-[9px] uppercase tracking-wider text-confirmed">
             Closure note{item.resolutionByName ? ` · ${item.resolutionByName}` : ''}
           </p>
-          <p className="mt-1 text-[11px] leading-4 text-emerald-900">{item.resolutionNote}</p>
+          <p className="mt-1 text-[11px] leading-4 text-confirmed">{item.resolutionNote}</p>
         </div>
       )}
       {edited && item.originalStatement && (
@@ -95,7 +96,7 @@ function ReadOnlyItem({ item, onEvidence, onFlag }) {
           <summary className="cursor-pointer text-[10.5px] font-medium text-ink-muted">
             Original extracted wording
           </summary>
-          <p className="mt-1 rounded-md border border-line bg-slate-50 px-2.5 py-2 text-[11px] leading-4 text-ink-muted">
+          <p className="mt-1.5 border-l-2 border-l-line-strong pl-2.5 text-[11px] leading-4 text-ink-muted">
             {item.originalStatement}
           </p>
         </details>
@@ -123,15 +124,29 @@ function ReadOnlyItem({ item, onEvidence, onFlag }) {
       )}
       <div className="mt-3 border-t border-line pt-2.5">
         <CitationList citations={item.citations || []} onEvidence={onEvidence} />
-        {onFlag && (
-          <button
-            type="button"
-            onClick={() => onFlag(item)}
-            className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-semibold text-ink-muted transition hover:text-brand-800"
-          >
-            <Flag className="h-3 w-3" aria-hidden="true" />
-            Flag this item
-          </button>
+        {(onAsk || onFlag) && (
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            {onAsk && (
+              <button
+                type="button"
+                onClick={() => onAsk(item)}
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-brand-700 transition hover:text-brand-900"
+              >
+                <MessageSquareText className="h-3 w-3" aria-hidden="true" />
+                Ask a question
+              </button>
+            )}
+            {onFlag && (
+              <button
+                type="button"
+                onClick={() => onFlag(item)}
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-ink-muted transition hover:text-brand-800"
+              >
+                <Flag className="h-3 w-3" aria-hidden="true" />
+                Flag this item
+              </button>
+            )}
+          </div>
         )}
       </div>
     </Card>
@@ -146,6 +161,7 @@ export default function RecipientHandover({
   showAcknowledge = true,
   onDownload,
   onFeedback,
+  onAskQuestion,
 }) {
   const [evidenceId, setEvidenceId] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
@@ -155,6 +171,11 @@ export default function RecipientHandover({
   const [feedbackError, setFeedbackError] = useState('');
   const [feedbackSending, setFeedbackSending] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState('');
+  const [askTarget, setAskTarget] = useState(null);
+  const [askPrompt, setAskPrompt] = useState('');
+  const [askError, setAskError] = useState('');
+  const [askSending, setAskSending] = useState(false);
+  const [askSent, setAskSent] = useState('');
   const [showAllOwn, setShowAllOwn] = useState(false);
   const [showAllBlocked, setShowAllBlocked] = useState(false);
 
@@ -194,6 +215,38 @@ export default function RecipientHandover({
     setFeedbackSent('');
   };
 
+  const openAsk = (item) => {
+    setAskTarget({ claimId: item.claimId, statement: item.statement });
+    setAskPrompt('');
+    setAskError('');
+    setAskSent('');
+  };
+
+  const sendAsk = async () => {
+    if (!askTarget || !onAskQuestion) return;
+    if (askPrompt.trim().length < 5) {
+      setAskError('Write a clear question so the team can answer it.');
+      return;
+    }
+    setAskSending(true);
+    setAskError('');
+    try {
+      await onAskQuestion({
+        claimId: askTarget.claimId,
+        prompt: askPrompt.trim(),
+      });
+      setAskTarget(null);
+      setAskPrompt('');
+      setAskSent(
+        'Your question was sent to the project lead and departing member. Replies appear in Questions.',
+      );
+    } catch (error) {
+      setAskError(errorMessage(error));
+    } finally {
+      setAskSending(false);
+    }
+  };
+
   const sendFeedback = async () => {
     if (!feedbackTarget || !onFeedback) return;
     if (feedbackText.trim().length < 5) {
@@ -225,10 +278,10 @@ export default function RecipientHandover({
       {superseded && (
         <div
           role="status"
-          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] leading-5 text-amber-900"
+          className="mb-4 border-l-2 border-l-inferred bg-inferred/10 px-4 py-3 text-[12px] leading-5 text-inferred"
         >
           <p className="font-semibold">This handover was superseded</p>
-          <p className="mt-0.5 text-amber-900/85">
+          <p className="mt-0.5 text-inferred">
             A newer handover replaced it
             {handover.supersededByVersion ? ` (v${handover.supersededByVersion})` : ''} and its
             share link was revoked. It stays here as read-only history, so you cannot acknowledge
@@ -244,24 +297,24 @@ export default function RecipientHandover({
           </p>
         </div>
       )}
-      <div className="mb-5 overflow-hidden rounded-card border border-line bg-white shadow-card">
-        <div className="border-b border-line bg-brand-950 px-5 py-5 text-white sm:px-6">
+      <div className="mb-5 overflow-hidden rounded-[2px] border border-line bg-surface">
+        <div className="border-b border-line bg-brand-950 px-5 py-5 text-surface sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-brand-200">
                 {snapshot.projectKey || 'Handover'} · Prepared for {handover.recipientSnapshot?.name}
               </p>
-              <h1 className="mt-1.5 font-display text-[23px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[27px]">
+              <h1 className="mt-1.5 font-display text-[23px] font-semibold leading-tight tracking-[-0.02em] text-surface sm:text-[27px]">
                 {snapshot.projectName || 'Project handover'}
               </h1>
-              <p className="mt-1.5 max-w-2xl text-[12.5px] leading-5 text-brand-100/75">
+              <p className="mt-1.5 max-w-2xl text-[12.5px] leading-5 text-brand-100">
                 {snapshot.generatedSummary ||
                   'A reviewed handover containing only items whose evidence you are authorized to read.'}
               </p>
             </div>
             <Badge
               tone={superseded ? 'slate' : acknowledged ? 'green' : 'amber'}
-              className="border-white/20 bg-white/10 text-white"
+              className="border-brand-600 bg-brand-900 text-surface"
             >
               {superseded ? 'Superseded' : acknowledged ? 'Acknowledged' : 'Shared with you'}
             </Badge>
@@ -304,14 +357,14 @@ export default function RecipientHandover({
       </div>
 
       {handover.freshness?.status === 'outdated' && (
-        <div className="mb-4 rounded-lg border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-[12px] leading-5 text-orange-900">
+        <div className="mb-4 border-l-2 border-l-review bg-review/10 px-3.5 py-2.5 text-[12px] leading-5 text-review">
           <div className="flex items-start gap-2">
-            <GitCompareArrows className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
+            <GitCompareArrows className="mt-0.5 h-4 w-4 shrink-0 text-review" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="font-semibold">
                 A connected source changed after this handover was approved
               </p>
-              <p className="text-orange-800/90">
+              <p className="text-review">
                 The project moved on since approval, so some of the items below may differ from
                 what the reviewer signed off. The change list shows only what you are allowed to
                 read.
@@ -322,11 +375,11 @@ export default function RecipientHandover({
                     View {handover.freshness.changes.length} change
                     {handover.freshness.changes.length === 1 ? '' : 's'}
                   </summary>
-                  <ul className="mt-1.5 space-y-1.5">
+                  <ul className="mt-2 divide-y divide-review/20 border-t border-review/20">
                     {handover.freshness.changes.map((change) => (
                       <li
                         key={`${change.claimId}-${change.change}`}
-                        className="rounded-md border border-orange-200/70 bg-white/70 px-2.5 py-1.5 text-[11px] leading-4"
+                        className="py-2 text-[11px] leading-4"
                       >
                         <Badge tone={change.change === 'removed' ? 'red' : change.change === 'added' ? 'green' : 'amber'}>
                           {change.change}
@@ -360,19 +413,19 @@ export default function RecipientHandover({
       )}
 
       {contentChanged ? (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-5 text-amber-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-inferred bg-inferred/10 px-3.5 py-2.5 text-[12px] leading-5 text-inferred">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-inferred" aria-hidden="true" />
           <div>
             <p className="font-semibold">Some items changed since this handover was approved</p>
-            <p className="text-amber-800/90">
+            <p className="text-inferred">
               {handover.permissionRecheck?.note ||
                 'Your access to a source changed after this handover was shared. The affected items were removed when you opened this page.'}
             </p>
           </div>
         </div>
       ) : acknowledged ? (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] text-emerald-900">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+        <div className="mb-4 flex items-center gap-2 border-l-2 border-l-confirmed bg-confirmed/10 px-3.5 py-2.5 text-[12px] text-confirmed">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-confirmed" aria-hidden="true" />
           <p>
             You acknowledged this handover{' '}
             {handover.acknowledgedAt ? formatDateTime(handover.acknowledgedAt) : ''}. Your
@@ -380,8 +433,8 @@ export default function RecipientHandover({
           </p>
         </div>
       ) : (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-line bg-white/70 px-3.5 py-2.5 text-[11px] leading-5 text-ink-muted">
-          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-line-strong bg-paper px-3.5 py-2.5 text-[11px] leading-5 text-ink-muted">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-confirmed" aria-hidden="true" />
           <p>
             Access was rechecked when you opened this handover. Every item below links to a source
             your role can read; restricted items are not displayed at all.
@@ -390,7 +443,7 @@ export default function RecipientHandover({
       )}
 
       {handover.redactions?.count > 0 && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-line bg-white/70 px-3.5 py-2.5 text-[11px] leading-5 text-ink-muted">
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-line-strong bg-paper px-3.5 py-2.5 text-[11px] leading-5 text-ink-muted">
           <EyeOff className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
           <p>
             <span className="font-semibold text-ink-soft">
@@ -409,12 +462,12 @@ export default function RecipientHandover({
           {handover.alerts.map((alert, index) => (
             <div
               key={`${alert.code}-${index}`}
-              className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[12px] leading-5 ${
+              className={`flex items-start gap-2.5 border-l-2 px-3.5 py-2.5 text-[12px] leading-5 ${
                 alert.severity === 'critical'
-                  ? 'border-red-200 bg-red-50 text-red-900'
+                  ? 'border-l-critical bg-critical/10 text-critical'
                   : alert.severity === 'warning'
-                    ? 'border-amber-200 bg-amber-50 text-amber-900'
-                    : 'border-blue-200 bg-blue-50 text-blue-900'
+                    ? 'border-l-inferred bg-inferred/10 text-inferred'
+                    : 'border-l-info bg-info/10 text-info'
               }`}
             >
               {alert.severity === 'info' ? (
@@ -462,14 +515,14 @@ export default function RecipientHandover({
                   No open item in this handover names you as the owner.
                 </p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-line border-t border-line">
                   {firstWeek.youOwn.slice(0, showAllOwn ? undefined : 6).map((entry) => (
-                    <li key={entry.claimId} className="rounded-md border border-line bg-slate-50/70 px-2.5 py-1.5">
+                    <li key={entry.claimId} className="py-2 first:pt-0 last:pb-0">
                       <p className="text-[11.5px] font-medium leading-4">{entry.statement}</p>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[9.5px] text-ink-muted">
                         <span>{CLAIM_TYPES[entry.type]?.label || entry.type}</span>
                         <span>{entry.dueAt ? `due ${formatDate(entry.dueAt)}` : 'no due date'}</span>
-                        {entry.changedSinceApproval && <span className="text-amber-700">changed since approval</span>}
+                        {entry.changedSinceApproval && <span className="text-inferred">changed since approval</span>}
                       </p>
                     </li>
                   ))}
@@ -493,9 +546,9 @@ export default function RecipientHandover({
                   Nothing in this handover is recorded as blocked.
                 </p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-line border-t border-line">
                   {firstWeek.blocked.slice(0, showAllBlocked ? undefined : 6).map((entry) => (
-                    <li key={entry.claimId} className="rounded-md border border-line bg-slate-50/70 px-2.5 py-1.5">
+                    <li key={entry.claimId} className="py-2 first:pt-0 last:pb-0">
                       <p className="text-[11.5px] font-medium leading-4">{entry.statement}</p>
                       <p className="mt-0.5 font-mono text-[9.5px] text-ink-muted">
                         {CLAIM_TYPES[entry.type]?.label || entry.type}
@@ -522,7 +575,7 @@ export default function RecipientHandover({
               <ol className="space-y-1.5">
                 {firstWeek.doFirst.map((entry, index) => (
                   <li key={`${entry.kind}-${index}`} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-900 font-mono text-[9px] font-semibold text-white">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] bg-brand-900 font-mono text-[9px] font-semibold text-surface">
                       {index + 1}
                     </span>
                     <div>
@@ -574,10 +627,10 @@ export default function RecipientHandover({
         <button
           type="button"
           onClick={() => setTypeFilter('all')}
-          className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition ${
+          className={`inline-flex h-7 items-center gap-1 rounded-[2px] border px-2.5 text-[11px] font-medium transition ${
             typeFilter === 'all'
               ? 'border-brand-300 bg-brand-50 text-brand-800'
-              : 'border-line bg-white text-ink-muted hover:border-brand-200'
+              : 'border-line bg-surface text-ink-muted hover:border-brand-200'
           }`}
         >
           All <span className="font-mono text-[9.5px]">{handover.items?.length || 0}</span>
@@ -587,10 +640,10 @@ export default function RecipientHandover({
             key={type}
             type="button"
             onClick={() => setTypeFilter(type)}
-            className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition ${
+            className={`inline-flex h-7 items-center gap-1 rounded-[2px] border px-2.5 text-[11px] font-medium transition ${
               typeFilter === type
                 ? 'border-brand-300 bg-brand-50 text-brand-800'
-                : 'border-line bg-white text-ink-muted hover:border-brand-200'
+                : 'border-line bg-surface text-ink-muted hover:border-brand-200'
             }`}
           >
             {CLAIM_TYPES[type]?.label || type}
@@ -606,6 +659,7 @@ export default function RecipientHandover({
             item={item}
             onEvidence={setEvidenceId}
             onFlag={onFeedback && canAct ? openFeedback : undefined}
+            onAsk={onAskQuestion && canAct ? openAsk : undefined}
           />
         ))}
         {items.length === 0 && (
@@ -616,6 +670,15 @@ export default function RecipientHandover({
           />
         )}
       </div>
+
+      {askSent && (
+        <p
+          role="status"
+          className="mt-4 border-l-2 border-l-confirmed bg-confirmed/10 px-3.5 py-2.5 text-[11.5px] leading-5 text-confirmed"
+        >
+          {askSent}
+        </p>
+      )}
 
       {onFeedback && canAct && (
         <Card className="mt-4 p-4" data-testid="recipient-feedback">
@@ -637,7 +700,7 @@ export default function RecipientHandover({
           {feedbackSent && (
             <p
               role="status"
-              className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-4 text-emerald-900"
+              className="mt-3 border-l-2 border-l-confirmed bg-confirmed/10 px-3 py-2 text-[11px] leading-4 text-confirmed"
             >
               {feedbackSent}
             </p>
@@ -676,7 +739,7 @@ export default function RecipientHandover({
         </Card>
       )}
 
-      <div className="mt-4 rounded-card border border-line bg-slate-50/70 px-4 py-3">
+      <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-start gap-2">
           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" aria-hidden="true" />
           <p className="text-[10.5px] leading-4 text-ink-muted">
@@ -702,6 +765,54 @@ export default function RecipientHandover({
           </Button>
         </div>
       )}
+
+      <Modal
+        open={Boolean(askTarget)}
+        onClose={() => {
+          if (!askSending) setAskTarget(null);
+        }}
+        title="Ask a question about this item"
+        description="The project lead and departing member both receive it. Their answer is saved as person-confirmed evidence you can read."
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={askSending}
+              onClick={() => setAskTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button icon={Send} loading={askSending} onClick={sendAsk}>
+              Send question
+            </Button>
+          </>
+        }
+      >
+        {askTarget?.statement && (
+          <div className="mb-4 border-l-2 border-l-line-strong pl-3">
+            <p className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Item</p>
+            <p className="mt-1 text-[12px] font-medium leading-5 text-ink-soft">
+              {askTarget.statement}
+            </p>
+          </div>
+        )}
+        <Field
+          label="Your question"
+          hint="Plain text, up to 500 characters. Only items in the handover shared with you can be asked about."
+          error={askError}
+          htmlFor="recipient-question-prompt"
+        >
+          <Textarea
+            id="recipient-question-prompt"
+            value={askPrompt}
+            onChange={(event) => setAskPrompt(event.target.value)}
+            maxLength={500}
+            rows={4}
+            autoFocus
+            placeholder="What would you like to know about this item?"
+          />
+        </Field>
+      </Modal>
 
       <Modal
         open={Boolean(feedbackTarget)}
@@ -730,7 +841,7 @@ export default function RecipientHandover({
         }
       >
         {feedbackTarget?.statement && (
-          <div className="mb-4 rounded-md border border-line bg-slate-50 px-3 py-2">
+          <div className="mb-4 border-l-2 border-l-line-strong pl-3">
             <p className="font-mono text-[9px] uppercase tracking-wider text-ink-muted">Item</p>
             <p className="mt-1 text-[12px] font-medium leading-5 text-ink-soft">
               {feedbackTarget.statement}

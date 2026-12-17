@@ -100,7 +100,7 @@ function persistStatus(job, fields) {
  * "sync now" and a retry can all ask for the same source without stacking
  * duplicate work or spending the provider quota several times over.
  */
-export function enqueue(name, payload, { key, id } = {}) {
+export function enqueue(name, payload, { key, id, attempts = 0 } = {}) {
   const jobKeyValue = key || jobKey(name, payload);
   if (state.keys.has(jobKeyValue)) return null;
   state.keys.add(jobKeyValue);
@@ -112,7 +112,7 @@ export function enqueue(name, payload, { key, id } = {}) {
     name,
     key: jobKeyValue,
     payload,
-    attempts: 0,
+    attempts,
     enqueuedAt: Date.now(),
   };
   job.persisted = persistJob(job);
@@ -332,7 +332,9 @@ export async function recoverDurableJobs() {
       { _id: row._id },
       { $set: { status: 'queued', leaseUntil: null, availableAt: new Date() } },
     );
-    if (enqueue(row.name, row.payload, { key: row.key, id: row._id })) recovered += 1;
+    if (enqueue(row.name, row.payload, { key: row.key, id: row._id, attempts: row.attempts || 0 })) {
+      recovered += 1;
+    }
   }
   return recovered;
 }

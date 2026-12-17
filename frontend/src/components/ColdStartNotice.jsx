@@ -66,7 +66,7 @@ export function ColdStartNotice({
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-[#081422]/70 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-[#071c17]/70"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onDismiss();
         }}
@@ -77,68 +77,53 @@ export function ColdStartNotice({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="relative z-10 w-full max-w-[440px] animate-fade-up overflow-hidden rounded-2xl border border-white/10 bg-brand-950 shadow-[0_30px_90px_-20px_rgba(2,12,27,0.95)]"
+        className="relative z-10 w-full max-w-[440px] animate-fade-up overflow-hidden border border-brand-700 border-t-4 border-t-brand-300 bg-brand-950"
       >
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.09]"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.2) 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-            maskImage: 'radial-gradient(ellipse at 20% 0%, black, transparent 70%)',
-          }}
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute -left-12 -top-16 h-44 w-44 rounded-full bg-amber-400/10 blur-3xl"
-          aria-hidden="true"
-        />
-
         <div className="relative p-6">
           <div className="flex items-start justify-between gap-4">
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 ring-1 ring-amber-300/30">
-              <Server className="h-5 w-5 text-amber-300" aria-hidden="true" />
-              <span className="absolute -right-1 -top-1 flex h-3 w-3">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-70" />
-                <span className="relative inline-flex h-3 w-3 rounded-full bg-amber-400" />
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border border-brand-600 text-brand-200">
+              <Server className="h-5 w-5" aria-hidden="true" />
+              <span className="absolute -right-1 -top-1 flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping bg-brand-300 opacity-70" />
+                <span className="relative inline-flex h-2.5 w-2.5 bg-brand-300" />
               </span>
             </span>
             <button
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss wake-up notice"
-              className="rounded-lg p-1.5 text-brand-200/60 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70"
+              className="rounded-[2px] p-1.5 text-brand-300 transition hover:bg-brand-900 hover:text-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <p className="mt-5 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-amber-300">
+          <p className="mt-5 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-brand-300">
             {eyebrow}
           </p>
           <h2
             id={titleId}
-            className="mt-1.5 font-display text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-white"
+            className="mt-1.5 font-display text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] text-surface"
           >
             The server is waking up.
           </h2>
-          <p id={descriptionId} className="mt-2.5 text-[13px] leading-6 text-brand-100/75">
+          <p id={descriptionId} className="mt-2.5 text-[13px] leading-6 text-brand-100">
             Threadline&apos;s API runs on Render&apos;s free tier. After a quiet spell the instance
             sleeps, so the first request can take{' '}
-            <span className="font-semibold text-white">30–60 seconds</span> to load and connect.
+            <span className="font-semibold text-surface">30–60 seconds</span> to load and connect.
             The workspace responds normally once it does.
           </p>
 
-          <div className="mt-5 flex items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2.5 text-[12px]">
+          <div className="mt-5 flex items-center gap-2.5 rounded-[2px] border border-brand-800 bg-brand-900 px-3 py-2.5 text-[12px]">
             {ready ? (
               <>
-                <Check className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
-                <span className="text-emerald-200">API connected — you&apos;re ready to continue.</span>
+                <Check className="h-4 w-4 shrink-0 text-brand-300" aria-hidden="true" />
+                <span className="text-brand-100">API connected — you&apos;re ready to continue.</span>
               </>
             ) : (
               <>
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-300" aria-hidden="true" />
-                <span className="text-brand-100/85">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-300" aria-hidden="true" />
+                <span className="text-brand-100">
                   {offline
                     ? 'Still starting up — give it a few more seconds.'
                     : 'Contacting the API…'}
@@ -151,11 +136,11 @@ export function ColdStartNotice({
             ref={dismissRef}
             type="button"
             onClick={onDismiss}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-[13px] font-semibold text-brand-950 transition hover:bg-brand-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-[2px] bg-surface px-4 py-2.5 text-[13px] font-semibold text-brand-950 transition hover:bg-brand-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300"
           >
             {ready ? 'Continue' : "Got it — I'll wait"}
           </button>
-          <p className="mt-3 text-center text-[10px] text-brand-200/45">
+          <p className="mt-3 text-center text-[10px] text-brand-300">
             {footnote || 'Shown when the server has been idle.'}
           </p>
         </div>

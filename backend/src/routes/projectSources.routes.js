@@ -54,6 +54,16 @@ router.post(
       });
     }
 
+    await Source.updateMany(
+      {
+        project: req.project._id,
+        kind,
+        externalRef: normalizedRef,
+        deletedAt: { $ne: null },
+      },
+      { $set: { externalRef: '' } },
+    );
+
     const connectorCount = await Source.countDocuments({
       project: req.project._id,
       kind: { $in: ['github', 'drive'] },

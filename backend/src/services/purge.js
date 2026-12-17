@@ -357,6 +357,7 @@ async function runPurge({ project, source, session }) {
       {
         $set: {
           deletedAt: new Date(),
+          externalRef: '',
           statusMessage:
             'Source purged: stored text, evidence, files, handover items and clarification text deleted; its claims are retired with their text removed',
           files: [],

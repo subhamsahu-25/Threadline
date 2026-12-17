@@ -221,7 +221,7 @@ export default function ClaimsPage() {
         }
       />
 
-      <div className="mb-4 grid gap-2 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 divide-x divide-y divide-line overflow-hidden rounded-[2px] border border-line bg-surface sm:grid-cols-4 sm:divide-y-0">
         {[
           { key: 'all', label: 'Visible claims', value: claims.length, tone: 'navy' },
           { key: 'confirmed', label: 'Confirmed', value: stateCounts.confirmed, tone: 'green' },
@@ -232,10 +232,10 @@ export default function ClaimsPage() {
             key={stat.key}
             type="button"
             onClick={() => setState(stat.key === 'all' ? 'all' : stat.key)}
-            className={`rounded-lg border px-3 py-2.5 text-left transition ${
+            className={`border-b-2 px-3 py-2.5 text-left transition ${
               state === stat.key
-                ? 'border-brand-300 bg-brand-50/70 ring-1 ring-brand-200'
-                : 'border-line bg-white hover:border-brand-200'
+                ? 'border-b-brand-900 bg-brand-50'
+                : 'border-b-transparent hover:bg-paper'
             }`}
           >
             <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
@@ -251,7 +251,7 @@ export default function ClaimsPage() {
           <SearchInput
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search statements, topics or owners"
+            placeholder="Search claims…"
             className="min-w-[220px] flex-1"
           />
           <Select
@@ -303,15 +303,15 @@ export default function ClaimsPage() {
             <option value="review">Needs review first</option>
             <option value="confidence">Highest confidence</option>
           </Select>
-          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-white px-2.5 text-[11.5px] text-ink-soft">
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[2px] border border-line bg-surface px-2.5 text-[11.5px] text-ink-soft">
             <input
               type="checkbox"
               checked={unverifiedOnly}
               onChange={(event) => setUnverifiedOnly(event.target.checked)}
-              className="h-3.5 w-3.5 rounded border-line-strong text-brand-700 focus:ring-brand-200"
+              className="h-3.5 w-3.5 rounded-[2px] border-line-strong text-brand-700 focus:ring-brand-200"
             />
             Unverified only
-            <span className="rounded bg-orange-50 px-1 font-mono text-[9.5px] text-orange-700">
+            <span className="rounded-[2px] bg-review/10 px-1 font-mono text-[9.5px] text-review">
               {unverifiedCount}
             </span>
           </label>
@@ -330,7 +330,7 @@ export default function ClaimsPage() {
           {activeFilters ? ' after filters' : ''}.
         </p>
         <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-ink-faint">
-          <ShieldCheck className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+          <ShieldCheck className="h-3 w-3 text-confirmed" aria-hidden="true" />
           all citations readable by you
         </span>
       </div>

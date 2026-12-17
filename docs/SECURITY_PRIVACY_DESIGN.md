@@ -7,10 +7,7 @@ that keep a handover honest.
 
 ## 1. Privacy
 
-- **Synthetic demo data only.** The demonstration dataset (Project Atlas) is
-  entirely fictional and seeded by the application itself. No real workplace
-  documents, chats or credentials are used anywhere in the repository or the
-  deployed demo.
+- **No seeded demo data or accounts.** The running app starts empty; people register with email and password and confirm their address. Test fixtures, documentation examples and screenshots use fictional names and synthetic documents. No real workplace documents, chats or credentials are used anywhere in the repository or the hosted deployment.
 - **No data leaves the system except to the configured extraction model.**
   Ingested text is sent to the Gemini API when `GEMINI_API_KEY` is set, for
   structured extraction only; nothing is stored with the model provider.
@@ -31,9 +28,7 @@ that keep a handover honest.
 - **Retention is explicit.** Sources are soft-deleted with revisions kept so
   history can be reconstructed; a formal retention policy and hard-erasure
   endpoint are future work (listed as a limitation, not claimed).
-- **Secrets are never committed.** `backend/.env` is gitignored; seeded demo
-  accounts get random passwords that are never returned or published, and the
-  one-click demo sign-in route is gated on demo seeding being enabled.
+- **Secrets are never committed.** `backend/.env` is gitignored; `backend/.env.example` contains placeholders only. `scripts/check-secrets.mjs` scans every tracked file, including compressed fixtures, for credential-shaped values and fails if a non-example env file is tracked.
 
 ### Data flow to the extraction model
 
@@ -58,21 +53,21 @@ that keep a handover honest.
 
 ## 2. Security
 
-- **Authentication:** JWT sessions (HS256 pinned on sign and verify) with
-  bcrypt-hashed passwords; login responses never include hashes. Tokens
-  expire (`JWT_EXPIRES_IN`, 12h default). Every sign-in gets its own session
-  row and `jti`, so signing out ends only that browser; "sign out
-  everywhere" revokes all sessions and bumps `tokenVersion`.
+- **Authentication:** bcrypt-hashed passwords (cost 12) and HS256-pinned JWT
+  access tokens with a default 15-minute lifetime (`JWT_ACCESS_EXPIRES_IN`).
+  Login responses never include hashes. Each sign-in creates a `Session` row
+  with a random `jti` and a refresh token made of that id plus a random secret;
+  only the secret's SHA-256 hash is stored. Refresh tokens rotate on every use
+  and a mismatch revokes the session. Signing out ends only that browser;
+  "sign out everywhere" revokes every session and bumps `tokenVersion`. The
+  browser stores both tokens under `threadline.token` and
+  `threadline.refresh`.
 - **Account protection:** unknown addresses pay the same bcrypt comparison as
   known ones, registration answers identically for new and existing
   addresses, and repeated failures lock an account temporarily with an
   audit event and an in-app notice. New passwords are checked against a
   breached-password list, character variety and name/address reuse.
-- **Registration policy:** open sign-up is a demo affordance. Non-demo
-  production deployments default to invite-only; `REGISTRATION_INVITE_CODES`
-  and `REGISTRATION_EMAIL_DOMAINS` narrow it further, and an invite entry may
-  bind one address as `CODE:alice@example.com` so forwarding the code does not
-  admit anybody else.
+- **Registration policy:** registration mode is configurable (`REGISTRATION_MODE`); local development defaults to open, production defaults to invite-only unless changed. `REGISTRATION_INVITE_CODES` and `REGISTRATION_EMAIL_DOMAINS` narrow it further, and an invite entry may bind one address as `CODE:alice@example.com` so forwarding the code does not admit anybody else.
 - **Email verification:** new accounts start unconfirmed and hold no project
   access. Registration issues a signed, expiring link (`EMAIL_VERIFICATION_TTL_HOURS`)
   naming both the account and the address; verifying requires the signed token
@@ -80,16 +75,17 @@ that keep a handover honest.
   account to a project, and the people screen shows the confirmation state
   before the add is attempted.
 - **Session token storage (accepted residual risk):** the browser keeps the
-  bearer token in `localStorage` under `threadline.token`. An HttpOnly,
-  Secure, SameSite=Lax cookie with a CSRF token would stop injected script
-  from reading the session; this build keeps the bearer flow and documents the
-  gap instead of shipping a half-migrated cookie path that would still read
-  the local token. What bounds the exposure: the frontend CSP sets
-  `script-src 'self'` with no `unsafe-inline`, every session is individually
-  revocable and listed under "Your devices", tokens expire after 12 hours, and
-  "sign out everywhere" bumps `tokenVersion`. Script that already executes in
-  the page can still read the token; cookie plus CSRF is the next step if this
-  deployment stops being a demo.
+  access and refresh tokens in `localStorage` under `threadline.token` and
+  `threadline.refresh`. An HttpOnly, Secure, SameSite=Lax cookie with a CSRF
+  token would stop injected script from reading them; this build keeps the
+  bearer flow and documents the gap instead of shipping a half-migrated cookie
+  path that would still read the local tokens. What bounds the exposure: the
+  frontend CSP allows scripts only from the app's own origin (`script-src 'self'`),
+  every session is individually revocable and listed under "Your devices",
+  access tokens expire after 15 minutes by default, refresh tokens expire after
+  `REFRESH_TOKEN_TTL_DAYS` (30 default) and rotate on use, and "sign out
+  everywhere" bumps `tokenVersion`. Script that already executes in the page
+  can still read the tokens; cookie plus CSRF is the next step.
 - **Transport and headers:** Helmet security headers on every response,
   including a strict API CSP (`default-src 'none'`, `frame-ancestors 'none'`,
   `form-action 'none'`, no referrer); configurable CORS allow-list; JSON body
@@ -104,13 +100,12 @@ that keep a handover honest.
   readable source, so restricted content cannot be inferred from included
   claims.
 - **Share links:** recipient-bound, expiring (`SHARE_TTL_DAYS`, 7 days
-  default), and still require a valid session for that recipient. The seeded
-  demo workspace is the one deliberate exception: its links open read-only
-  without a session so judges can evaluate the recipient journey. Anonymous
-  views and acknowledgements are audited as an anonymous share-link visitor
-  with `channel: public_share_link`, never attributed to the named recipient;
-  view events are de-duplicated hourly and repeated permission re-checks are
-  aggregated. Every other project refuses anonymous visitors.
+  default), hashed at rest, revocable, and still require a valid session for
+  the named recipient. There is no anonymous public share exception: an
+  anonymous or wrong-account open is refused with `403`. Share-link views and
+  acknowledgements are audited with `channel: share_link`, view events are
+  de-duplicated hourly, and explicit opens increment the open counter atomically.
+  Every recipient open re-checks live visibility.
 - **Auditability:** every sensitive read and write (project, source,
   document, handover, authentication) writes an audit event with actor,
   action, target, IP and user agent. Leads can inspect the full trail via
@@ -120,15 +115,7 @@ that keep a handover honest.
 - **Deployment:** production secrets live only in the hosting platform's
   environment configuration; the database is network-scoped to the backend.
 
-Known, accepted limitations (also in the README): confirmation mail leaves
-only through the optional outbound webhook, so a deployment without a mail
-relay records `skipped` deliveries and new accounts stay unconfirmed;
-the invite/domain gate,
-the fact that new accounts start with no project access, and the demo-only
-public workspace bound the exposure. Session revocation is per-device, so a
-lost device must use "sign out everywhere" (or wait for the 12h expiry). An
-existing demo workspace can only be rebuilt by the Atlas lead; the background
-queue is in-process, so a crash loses queued jobs. Handover
+Known, accepted limitations (also in the README): confirmation mail is optional and requires a configured provider (Brevo or Resend; a webhook may also be used for outbound notifications). When mail is not configured, a non-production server returns a local confirmation link so development can proceed; a production deployment without mail cannot confirm new accounts. The invite/domain gate and the fact that new accounts start with no project access bound exposure. Session revocation is per-device, so a lost device must use "sign out everywhere" (or wait for the refresh token default of 30 days and access token default of 15 minutes to expire). The background queue is in-process, so a crash loses queued jobs. Handover
 composition runs a redaction pass over statements, quotes, alerts and
 recommendations (emails, phone numbers, API keys and provider tokens, JWTs,
 bearer tokens, private keys, connection strings, webhook URLs, passwords and
@@ -141,17 +128,19 @@ What the current build does:
 
 - Semantic HTML structure with a single `h1` per screen and real headings
   for document outline.
-- Keyboard-operable profile menu (`role="menu"` /
-  `role="menuitemradio"` with `aria-checked`), closing on Escape and outside
+- Keyboard-operable account and workspace menus, closing on Escape and outside
   pointer events.
 - Visible focus states, 44px+ touch targets on mobile, and responsive
-  layouts verified at 390×844.
+  layouts checked at 390×844 during the earlier browser pass and covered in
+  part by Playwright.
 - Colour-coded states always pair colour with text labels or icons, not
   colour alone.
 
 What it does not yet do (stated honestly): a full WCAG 2.1 AA audit has not
-been performed; mobile drawer focus trapping is partial; contrast has been
-checked informally rather than with an automated tool.
+been performed; mobile drawer focus trapping is partial and covered only by one
+Playwright test; the last full axe-core pass predates the latest visual refresh
+and needs to be re-run against the current frontend (see
+[`TESTING_NOTES.md`](TESTING_NOTES.md)).
 
 ## 4. Responsible design
 

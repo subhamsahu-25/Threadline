@@ -531,6 +531,19 @@ export default function HandoverReviewPage() {
     }
   };
 
+  const askRecipientQuestion = async ({ claimId, prompt }) => {
+    try {
+      await api.post(`/api/projects/${projectId}/clarifications`, {
+        claimIds: [claimId],
+        prompt,
+      });
+      toast.success('Question sent to the project lead and departing member.');
+    } catch (err) {
+      toast.error(errorMessage(err));
+      throw err;
+    }
+  };
+
   const resolveFeedback = async (entry) => {
     setResolvingFeedback(entry.id);
     try {
@@ -547,7 +560,7 @@ export default function HandoverReviewPage() {
   if (loading && !handover) {
     return (
       <div className="space-y-4">
-        <div className="skeleton h-20 rounded-card" />
+        <div className="skeleton h-20 rounded-[2px]" />
         <LoadingBlock rows={4} />
       </div>
     );
@@ -557,7 +570,7 @@ export default function HandoverReviewPage() {
     const denied = error.status === 403;
     return (
       <div className="mx-auto max-w-xl py-10">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-white text-amber-600 shadow-sm">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-[2px] bg-surface text-inferred">
           <LockKeyhole className="h-5 w-5" aria-hidden="true" />
         </div>
         <h1 className="text-[23px] font-semibold">
@@ -593,6 +606,9 @@ export default function HandoverReviewPage() {
           acknowledging={acknowledging}
           onDownload={downloadHandover}
           onFeedback={sendRecipientFeedback}
+          onAskQuestion={
+            project.incoming || project.canContribute ? askRecipientQuestion : undefined
+          }
         />
       </div>
     );
@@ -772,7 +788,7 @@ export default function HandoverReviewPage() {
             <button
               type="button"
               onClick={() => copyShareLink(shareUrl)}
-              className="inline-flex items-center gap-1 rounded border border-line bg-white px-2 py-0.5 font-mono text-[10px] text-brand-700 hover:border-brand-300"
+              className="inline-flex items-center gap-1 rounded-[2px] border border-line bg-surface px-2 py-0.5 font-mono text-[10px] text-brand-700 hover:border-brand-300"
             >
               <Copy className="h-2.5 w-2.5" /> Copy share link
             </button>
@@ -781,11 +797,11 @@ export default function HandoverReviewPage() {
       </PageHeader>
 
       {handover.status === 'superseded' && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-5 text-amber-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-inferred bg-inferred/10 px-3.5 py-2.5 text-[12px] leading-5 text-inferred">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-inferred" aria-hidden="true" />
           <div>
             <p className="font-semibold">This handover was superseded</p>
-            <p className="text-amber-800/90">
+            <p className="text-inferred">
               A newer handover replaced it
               {handover.supersededByVersion ? ` (v${handover.supersededByVersion})` : ''} and its
               share link was revoked. It stays read-only as history.{' '}
@@ -803,11 +819,11 @@ export default function HandoverReviewPage() {
       )}
 
       {handover.status === 'rejected' && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] leading-5 text-red-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-critical bg-critical/10 px-3.5 py-2.5 text-[12px] leading-5 text-critical">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-critical" aria-hidden="true" />
           <div>
             <p className="font-semibold">This handover was rejected</p>
-            <p className="text-red-800/90">
+            <p className="text-critical">
               {handover.rejectionNote || 'No rejection note was recorded.'} Rejected{' '}
               {formatRelative(handover.rejectedAt)}. The author or a lead can reopen it as a draft,
               make changes and resubmit.
@@ -817,11 +833,11 @@ export default function HandoverReviewPage() {
       )}
 
       {handover.status === 'draft' && handover.reopenedAt && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-5 text-amber-900">
-          <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-inferred bg-inferred/10 px-3.5 py-2.5 text-[12px] leading-5 text-inferred">
+          <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-inferred" aria-hidden="true" />
           <div>
             <p className="font-semibold">Reopened after rejection</p>
-            <p className="text-amber-800/90">
+            <p className="text-inferred">
               {handover.rejectionNote || 'No rejection note was recorded.'} Edit the items below,
               then submit for review again.
             </p>
@@ -830,8 +846,8 @@ export default function HandoverReviewPage() {
       )}
 
       {handover.status === 'shared' && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[12px] leading-5 text-blue-900">
-          <Send className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-info bg-info/10 px-3.5 py-2.5 text-[12px] leading-5 text-info">
+          <Send className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
           <p>
             Shared {formatRelative(handover.sharedAt)}. The recipient opens the link signed in as
             themselves; permissions are re-evaluated on every open. The link expires{' '}
@@ -841,8 +857,8 @@ export default function HandoverReviewPage() {
       )}
 
       {handover.status === 'acknowledged' && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] leading-5 text-emerald-900">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+        <div className="mb-4 flex items-start gap-2 border-l-2 border-l-confirmed bg-confirmed/10 px-3.5 py-2.5 text-[12px] leading-5 text-confirmed">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-confirmed" aria-hidden="true" />
           <p>
             {handover.recipientSnapshot?.name || 'The recipient'} acknowledged this handover{' '}
             {formatRelative(handover.acknowledgedAt)}. The acknowledgement is in the audit trail.
@@ -851,14 +867,14 @@ export default function HandoverReviewPage() {
       )}
 
       {handover.freshness?.status === 'outdated' && handover.status !== 'superseded' && (
-        <div className="mb-4 rounded-lg border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-[12px] leading-5 text-orange-900">
+        <div className="mb-4 border-l-2 border-l-review bg-review/10 px-3.5 py-2.5 text-[12px] leading-5 text-review">
           <div className="flex items-start gap-2">
-            <GitCompareArrows className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" aria-hidden="true" />
+            <GitCompareArrows className="mt-0.5 h-4 w-4 shrink-0 text-review" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <p className="font-semibold">
                 This handover is outdated — a connected source changed
               </p>
-              <p className="text-orange-800/90">
+              <p className="text-review">
                 Detected {formatRelative(handover.freshness.checkedAt)}. The live project state no
                 longer matches what was reviewed. Regenerating rebuilds the draft from current
                 state and sends it back through review.
@@ -884,11 +900,11 @@ export default function HandoverReviewPage() {
                 </Button>
               </div>
               {freshnessOpen && (
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2 divide-y divide-review/20 border-t border-review/20">
                   {(handover.freshness.changes || []).map((change) => (
                     <li
                       key={`${change.claimId}-${change.change}`}
-                      className="rounded-md border border-orange-200/70 bg-white/80 px-2.5 py-1.5 text-[11px] leading-4"
+                      className="py-2 text-[11px] leading-4"
                     >
                       <Badge
                         tone={
@@ -959,14 +975,14 @@ export default function HandoverReviewPage() {
             <WorkflowStepper status={handover.status} />
           </div>
           {handover.override?.reason && (
-            <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900">
+            <div className="mt-3 border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[11px] leading-4 text-inferred">
               <p className="font-semibold">
                 Override on record
                 {handover.override.byName ? ` · ${handover.override.byName}` : ''}
                 {handover.override.at ? ` · ${formatDateTime(handover.override.at)}` : ''}
               </p>
               <p className="mt-0.5">{handover.override.reason}</p>
-              <p className="mt-0.5 font-mono text-[9.5px] text-amber-800/80">
+              <p className="mt-0.5 font-mono text-[9.5px] text-inferred">
                 {handover.override.pendingClaimIds?.length || 0} pending item(s) waived
               </p>
             </div>
@@ -977,7 +993,7 @@ export default function HandoverReviewPage() {
             </p>
           )}
           {handover.blockers && (isAuthor || isLead) && (
-            <div className="mt-3 rounded-md border border-line bg-slate-50/60 p-3">
+            <div className="mt-3 border-t border-line pt-3">
               <p className="eyebrow">Reviewer blockers</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Badge tone={handover.blockers.pendingItems ? 'amber' : 'green'}>
@@ -1012,7 +1028,7 @@ export default function HandoverReviewPage() {
             </div>
           )}
           {canReviewItems && counts.pending > 0 && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-slate-50 px-2.5 py-1.5">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
               <span className="text-[10.5px] text-ink-muted">
                 {verifiedPending.length > 0
                   ? `${pluralize(verifiedPending.length, 'pending item')} have every quote matched and can be accepted in one pass. Review the rest individually.`
@@ -1031,7 +1047,7 @@ export default function HandoverReviewPage() {
             </div>
           )}
           {canSubmit && decided === 0 && (
-            <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10.5px] text-amber-900">
+            <p className="mt-3 border-l-2 border-l-inferred bg-inferred/10 px-2.5 py-1.5 text-[10.5px] text-inferred">
               Accept or edit at least one item before submitting. Pending items block approval later.
             </p>
           )}
@@ -1131,12 +1147,12 @@ export default function HandoverReviewPage() {
           {handover.alerts.map((alert, index) => (
             <div
               key={`${alert.code}-${index}`}
-              className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[11.5px] leading-5 ${
+              className={`flex items-start gap-2.5 border-l-2 px-3.5 py-2.5 text-[11.5px] leading-5 ${
                 alert.severity === 'critical'
-                  ? 'border-red-200 bg-red-50 text-red-900'
+                  ? 'border-l-critical bg-critical/10 text-critical'
                   : alert.severity === 'warning'
-                    ? 'border-amber-200 bg-amber-50 text-amber-900'
-                    : 'border-blue-200 bg-blue-50 text-blue-900'
+                    ? 'border-l-inferred bg-inferred/10 text-inferred'
+                    : 'border-l-info bg-info/10 text-info'
               }`}
             >
               {alert.severity === 'info' ? (
@@ -1218,7 +1234,7 @@ export default function HandoverReviewPage() {
         <div className="space-y-3 lg:col-span-4">
           {withheld.total > 0 && (
             <Card className="overflow-hidden">
-              <div className="flex items-center gap-2 border-b border-line bg-slate-50/80 px-4 py-2.5">
+              <div className="flex items-center gap-2 border-b border-line bg-paper px-4 py-2.5">
                 <LockKeyhole className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                 <p className="text-[11.5px] font-semibold">
                   {withheld.total} item{withheld.total === 1 ? '' : 's'} withheld
@@ -1275,7 +1291,7 @@ export default function HandoverReviewPage() {
           )}
 
           <Card className="overflow-hidden" data-testid="handover-feedback">
-            <div className="flex items-center gap-2 border-b border-line bg-slate-50/80 px-4 py-2.5">
+            <div className="flex items-center gap-2 border-b border-line bg-paper px-4 py-2.5">
               <MessageSquare className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
               <p className="text-[11.5px] font-semibold">Recipient feedback</p>
               <Badge tone={openFeedbackCount > 0 ? 'amber' : 'slate'} className="ml-auto">
@@ -1289,12 +1305,9 @@ export default function HandoverReviewPage() {
                   arrive here and in the notification bell.
                 </p>
               ) : (
-                <ul className="space-y-2.5">
+                <ul className="divide-y divide-line border-t border-line">
                   {handover.feedback.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="rounded-md border border-line bg-white px-2.5 py-2"
-                    >
+                    <li key={entry.id} className="py-2.5 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[10.5px] font-semibold">{entry.authorName}</span>
                         <span className="font-mono text-[9px] text-ink-faint">
@@ -1314,7 +1327,7 @@ export default function HandoverReviewPage() {
                       </div>
                       <p className="mt-1 text-[11px] leading-4 text-ink-soft">{entry.message}</p>
                       {entry.status === 'resolved' ? (
-                        <p className="mt-1 text-[9.5px] leading-4 text-emerald-800">
+                        <p className="mt-1 text-[9.5px] leading-4 text-confirmed">
                           Resolved
                           {entry.resolutionNote ? ` · ${entry.resolutionNote}` : ''}
                         </p>
@@ -1338,7 +1351,7 @@ export default function HandoverReviewPage() {
 
           {(handover.deliveries || []).length > 0 && (
             <Card className="overflow-hidden" data-testid="handover-deliveries">
-              <div className="flex items-center gap-2 border-b border-line bg-slate-50/80 px-4 py-2.5">
+              <div className="flex items-center gap-2 border-b border-line bg-paper px-4 py-2.5">
                 <Send className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                 <p className="text-[11.5px] font-semibold">Outbound delivery</p>
                 <Badge tone="slate" className="ml-auto">
@@ -1350,9 +1363,9 @@ export default function HandoverReviewPage() {
                   In-app notices are always sent. The webhook mirror is optional and is only marked
                   sent when a message actually left the server.
                 </p>
-                <ul className="mt-2.5 space-y-2">
+                <ul className="mt-2.5 divide-y divide-line border-t border-line">
                   {handover.deliveries.map((entry) => (
-                    <li key={entry.id} className="rounded-md border border-line px-2.5 py-2">
+                    <li key={entry.id} className="py-2.5 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge
                           tone={
@@ -1383,7 +1396,7 @@ export default function HandoverReviewPage() {
           {handover.recommendations?.length > 0 && (
             <Card className="p-4">
               <div className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-violet-600" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 text-brand-700" aria-hidden="true" />
                 <p className="text-[11.5px] font-semibold">Suggested next actions</p>
                 <Badge tone="violet" className="ml-auto">
                   inferred
@@ -1466,7 +1479,7 @@ export default function HandoverReviewPage() {
                 </li>
               )}
               {handover.acknowledgedAt && (
-                <li className="flex justify-between gap-2 text-emerald-700">
+                <li className="flex justify-between gap-2 text-confirmed">
                   <span>Acknowledged</span>
                   <span className="font-mono">{formatDateTime(handover.acknowledgedAt)}</span>
                 </li>
@@ -1537,7 +1550,7 @@ export default function HandoverReviewPage() {
         }
       >
         <div className="space-y-4">
-          <div className="rounded-md border border-line bg-slate-50 px-3 py-2 text-[11px] leading-4 text-ink-muted">
+          <div className="border-l-2 border-l-line-strong pl-3 text-[11px] leading-4 text-ink-muted">
             <span className="font-semibold text-ink-soft">Original: </span>
             {editItem?.originalStatement || editItem?.statement}
           </div>
@@ -1594,7 +1607,7 @@ export default function HandoverReviewPage() {
       >
         <div className="space-y-3">
           {counts.pending > 0 && (
-            <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11.5px] leading-5 text-amber-900">
+            <div className="space-y-2 border-l-2 border-l-inferred bg-inferred/10 px-3 py-2.5 text-[11.5px] leading-5 text-inferred">
               <p>
                 {pluralize(counts.pending, 'item')} still need a decision. Approval is rejected by
                 the server until every item is decided, unless you record a documented override.
@@ -1608,7 +1621,7 @@ export default function HandoverReviewPage() {
                     setOverrideMode(event.target.checked);
                     setApproveError('');
                   }}
-                  className="mt-0.5 h-3.5 w-3.5 rounded border-line-strong text-amber-700 focus:ring-amber-300"
+                  className="mt-0.5 h-3.5 w-3.5 rounded-[2px] border-line-strong text-inferred focus:ring-inferred/40"
                 />
                 Override the pending items and approve now
               </label>
@@ -1641,7 +1654,7 @@ export default function HandoverReviewPage() {
             />
           </Field>
           {approveError && (
-            <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
+            <p role="alert" className="border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[11.5px] text-critical">
               {approveError}
             </p>
           )}
@@ -1706,7 +1719,7 @@ export default function HandoverReviewPage() {
                 No cited sources are attached to this handover yet.
               </p>
             ) : (
-              <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
+              <ul className="divide-y divide-line overflow-hidden rounded-[2px] border border-line">
                 {preview.data.sources.map((entry) => (
                   <li
                     key={entry.id}
@@ -1774,7 +1787,7 @@ export default function HandoverReviewPage() {
           />
         </Field>
         {rejectError && (
-          <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
+          <p role="alert" className="mt-2 border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[11.5px] text-critical">
             {rejectError}
           </p>
         )}
@@ -1826,7 +1839,7 @@ export default function HandoverReviewPage() {
       >
         {shareLink ? (
           <div className="space-y-3">
-            <div className="rounded-lg border border-line bg-slate-50 px-3 py-2.5">
+            <div className="border-l-2 border-l-brand-600 bg-brand-50 px-3 py-2.5">
               <p className="eyebrow mb-1">Recipient share link</p>
               <p className="break-all font-mono text-[10.5px] text-ink-soft">{shareLink}</p>
             </div>
@@ -1837,7 +1850,7 @@ export default function HandoverReviewPage() {
               </span>{' '}
               after they sign in.
             </p>
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10.5px] leading-4 text-amber-900">
+            <p className="border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[10.5px] leading-4 text-inferred">
               You can copy this link again from this page while the handover is shared. Renewing
               later issues a new link and invalidates this one.
             </p>
@@ -1845,7 +1858,7 @@ export default function HandoverReviewPage() {
         ) : (
           <div className="space-y-3">
             {handover.status === 'shared' && shareUrl && (
-              <div className="rounded-lg border border-line bg-slate-50 px-3 py-2.5">
+              <div className="border-l-2 border-l-line-strong bg-paper px-3 py-2.5">
                 <p className="eyebrow mb-1">Current share link</p>
                 <p className="break-all font-mono text-[10.5px] text-ink-soft">{shareUrl}</p>
                 <p className="mt-1.5 text-[10.5px] text-ink-muted">
@@ -1853,7 +1866,7 @@ export default function HandoverReviewPage() {
                 </p>
               </div>
             )}
-            <div className="flex items-center gap-2.5 rounded-lg border border-line bg-slate-50 px-3 py-2.5">
+            <div className="flex items-center gap-2.5 border-t border-line pt-2.5">
               <Avatar name={handover.recipientSnapshot?.name} size="md" />
               <div>
                 <p className="text-[12px] font-semibold">{handover.recipientSnapshot?.name}</p>
@@ -1862,20 +1875,20 @@ export default function HandoverReviewPage() {
             </div>
             <ul className="space-y-1.5 text-[11px] leading-5 text-ink-muted">
               <li className="flex gap-1.5">
-                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-confirmed" />
                 Only accepted and edited items are included.
               </li>
               <li className="flex gap-1.5">
-                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-confirmed" />
                 Permissions are re-evaluated every time the recipient opens the link.
               </li>
               <li className="flex gap-1.5">
-                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-confirmed" />
                 The recipient can acknowledge receipt, which is written to the audit trail.
               </li>
             </ul>
             {shareError && (
-              <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
+              <p role="alert" className="border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[11.5px] text-critical">
                 {shareError}
               </p>
             )}
@@ -1917,7 +1930,7 @@ export default function HandoverReviewPage() {
         }
       >
         <div className="space-y-3">
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-5 text-amber-900">
+          <p className="border-l-2 border-l-inferred bg-inferred/10 px-3 py-2 text-[11.5px] leading-5 text-inferred">
             Revoking does not change the handover's decisions or its approved content. It only
             invalidates the link. You can share it again later, which issues a new link.
           </p>
@@ -1938,7 +1951,7 @@ export default function HandoverReviewPage() {
           {revokeError && (
             <p
               role="alert"
-              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700"
+              className="border-l-2 border-l-critical bg-critical/10 px-3 py-2 text-[11.5px] text-critical"
             >
               {revokeError}
             </p>
@@ -1985,15 +1998,15 @@ export default function HandoverReviewPage() {
               <Badge tone="red">{diff.data.counts.removed} removed</Badge>
             </div>
             {diff.data.changes.length === 0 ? (
-              <p className="rounded-md border border-line bg-slate-50 px-3 py-2 text-[11.5px] text-ink-muted">
+              <p className="border-l-2 border-l-line-strong pl-3 text-[11.5px] text-ink-muted">
                 No item-level changes were recorded between these snapshots.
               </p>
             ) : (
-              <ul className="space-y-1.5">
+              <ul className="divide-y divide-line border-t border-line">
                 {diff.data.changes.map((change) => (
                   <li
                     key={`${change.claimId}-${change.change}`}
-                    className="rounded-md border border-line bg-white px-2.5 py-2 text-[11.5px] leading-4"
+                    className="py-2 text-[11.5px] leading-4"
                   >
                     <Badge
                       tone={
@@ -2039,13 +2052,13 @@ export default function HandoverReviewPage() {
         ) : versions.error ? (
           <ErrorState title="Could not load versions" error={versions.error} onRetry={openVersions} />
         ) : (
-          <ol className="space-y-2">
+          <ol className="divide-y divide-line border-t border-line">
             {(versions.data || []).map((version) => (
               <li
                 key={version.version}
-                className="flex items-start gap-3 rounded-lg border border-line bg-white px-3 py-2.5"
+                className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0"
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 font-mono text-[10px] font-semibold text-brand-800">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] bg-brand-50 font-mono text-[10px] font-semibold text-brand-800">
                   v{version.version}
                 </span>
                 <div className="min-w-0 flex-1">

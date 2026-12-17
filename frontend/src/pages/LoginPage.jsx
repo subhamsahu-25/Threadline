@@ -35,77 +35,62 @@ function safeDestination(from) {
 
 function BrandPanel() {
   return (
-    <aside className="relative hidden overflow-hidden bg-[#0b1f3a] lg:flex lg:w-[54%] lg:flex-col lg:justify-between lg:p-12">
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.12]"
-        style={{
-          backgroundImage:
-            'linear-gradient(rgba(255,255,255,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.14) 1px, transparent 1px)',
-          backgroundSize: '56px 56px',
-          maskImage: 'radial-gradient(ellipse at 30% 20%, black, transparent 75%)',
-        }}
-        aria-hidden="true"
-      />
-      <p
-        className="pointer-events-none absolute -right-10 top-10 select-none font-display text-[88px] font-bold leading-none tracking-[-0.04em] text-[#c81e1e]/20"
-        aria-hidden="true"
-      >
-        THREADLINE
-      </p>
-
+    <aside className="relative hidden flex-col justify-between overflow-hidden bg-brand-950 p-12 text-surface lg:flex lg:w-[52%]">
       <div className="relative">
-        <Link to="/" className="inline-flex items-center gap-3 text-white" aria-label="Threadline home">
-          <BrandMark className="h-10 w-10 bg-white/10 ring-1 ring-white/20" />
+        <Link to="/" className="inline-flex items-center gap-3 text-surface" aria-label="Threadline home">
+          <BrandMark className="h-10 w-10 border border-brand-700 text-brand-100" />
           <div>
             <p className="font-display text-[18px] font-semibold leading-5">Threadline</p>
-            <p className="text-[10.5px] font-medium uppercase tracking-[0.18em] text-white/55">
+            <p className="mt-0.5 font-mono text-[8.5px] font-medium uppercase tracking-[0.14em] text-brand-300">
               Evidence-linked handover
             </p>
           </div>
         </Link>
 
-        <p className="mt-16 max-w-xl font-display text-[44px] font-semibold leading-[1.06] tracking-[-0.03em] text-white">
-          Pick up the thread.
+        <p className="mt-16 max-w-xl font-display text-[46px] font-semibold leading-[1.04] tracking-[-0.03em] text-surface">
+          Pick up the thread without losing the proof.
         </p>
-        <p className="mt-4 max-w-lg text-[14.5px] leading-7 text-white/70">
+        <p className="mt-5 max-w-[52ch] text-[14.5px] leading-7 text-brand-200">
           Sign in to review sources, approve items and hand over a record where every claim still
           points back to the exact quote it came from.
         </p>
 
-        <ul className="mt-9 space-y-4">
+        <ul className="mt-10 max-w-xl border-t border-brand-800">
           {[
             {
+              n: '01',
               icon: FileCheck2,
               title: 'Traceable to the exact quote',
               body: 'Each item links to a verbatim passage, its document and its source.',
             },
             {
+              n: '02',
               icon: LockKeyhole,
               title: 'Permissions hold at read time',
               body: 'A claim appears only when every citation resolves to a source the reader may access.',
             },
             {
+              n: '03',
               icon: ShieldCheck,
               title: 'A human signs the handover',
               body: 'Reviewers accept, edit or reject items before a lead approves and shares anything.',
             },
           ].map((item) => (
-            <li key={item.title} className="flex gap-3">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white/80 ring-1 ring-white/10">
-                <item.icon className="h-4 w-4" aria-hidden="true" />
-              </span>
+            <li key={item.title} className="flex gap-4 border-b border-brand-800 py-4">
+              <span className="pt-0.5 font-mono text-[9px] text-brand-300">{item.n}</span>
+              <item.icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-300" aria-hidden="true" />
               <div>
-                <p className="text-[13px] font-semibold text-white">{item.title}</p>
-                <p className="mt-0.5 max-w-md text-[12px] leading-5 text-white/55">{item.body}</p>
+                <p className="font-display text-[16px] font-semibold text-surface">{item.title}</p>
+                <p className="mt-1 max-w-md text-[12.5px] leading-5 text-brand-300">{item.body}</p>
               </div>
             </li>
           ))}
         </ul>
       </div>
 
-      <div className="relative mt-10 flex items-center justify-between border-t border-white/15 pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-white/45">
+      <div className="relative mt-10 flex items-center justify-between border-t border-brand-800 pt-4 font-mono text-[9px] uppercase tracking-[0.12em] text-brand-400">
         <span>Access is scoped to your workspace</span>
-        <span>Every claim. One source.</span>
+        <span>No claim without evidence</span>
       </div>
     </aside>
   );
@@ -175,23 +160,23 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#eff1ea]">
+    <div className="flex min-h-screen bg-canvas">
       <BrandPanel />
 
-      <main className="flex min-h-screen w-full flex-col lg:w-[46%]">
-        <div className="flex items-center justify-between border-b border-[#0b1f3a]/10 bg-[#0b1f3a] px-5 py-4 text-white lg:hidden">
+      <main className="flex min-h-screen w-full flex-col lg:w-[48%]">
+        <div className="flex items-center justify-between border-b border-line-strong bg-surface px-5 py-4 lg:hidden">
           <Link to="/" className="flex items-center gap-2.5">
-            <BrandMark className="h-8 w-8 bg-white/10 ring-1 ring-white/15" />
+            <BrandMark className="h-8 w-8" />
             <div>
               <p className="font-display text-[15px] font-semibold leading-4">Threadline</p>
-              <p className="text-[9px] uppercase tracking-[0.16em] text-white/55">
+              <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-ink-muted">
                 Evidence-linked handover
               </p>
             </div>
           </Link>
           <Link
             to="/register"
-            className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 hover:text-white"
+            className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-700 hover:text-brand-900"
           >
             Create account
           </Link>
@@ -200,21 +185,29 @@ export default function LoginPage() {
         <div className="flex flex-1 items-start justify-center px-4 py-8 sm:px-8 lg:items-center lg:py-10">
           <div className="w-full max-w-[440px]">
             <div className="mb-6">
-              <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#c81e1e]">
+              <p className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-brand-700">
                 Account access
               </p>
-              <h1 className="mt-2 font-display text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#0b1f3a]">
+              <h1 className="mt-2 font-display text-[36px] font-semibold leading-[1.06] tracking-[-0.03em] text-ink">
                 Sign in
               </h1>
-              <p className="mt-2 text-[13px] leading-6 text-[#3d4a5c]">
+              <p className="mt-2 max-w-[46ch] text-[13px] leading-6 text-ink-soft">
                 Use the email and password for your Threadline account.
               </p>
             </div>
 
             <form
               onSubmit={submit}
-              className="border border-[#0b1f3a]/12 bg-white p-5 shadow-[0_18px_50px_-32px_rgba(11,31,58,0.55)] sm:p-6"
+              className="border border-brand-900 border-t-4 border-t-brand-900 bg-surface p-5 sm:p-6"
             >
+              <div className="mb-4 flex items-center justify-between border-b border-dashed border-line-strong pb-3">
+                <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted">
+                  Access slip
+                </span>
+                <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-brand-700">
+                  Token pair · rotating
+                </span>
+              </div>
               <div className="space-y-4">
                 <Field label="Email address" htmlFor="login-email" required>
                   <Input
@@ -243,7 +236,7 @@ export default function LoginPage() {
               {error && (
                 <p
                   role="alert"
-                  className="mt-4 border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-700"
+                  className="mt-4 border-l-2 border-l-critical bg-[#fbf1ee] px-3 py-2 text-[12px] leading-5 text-critical"
                 >
                   {error}
                 </p>
@@ -252,37 +245,43 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 bg-[#c81e1e] px-5 text-[13px] font-semibold text-white transition hover:bg-[#a81717] disabled:cursor-wait disabled:opacity-60"
+                className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[2px] bg-brand-900 px-5 text-[13px] font-semibold text-surface transition hover:bg-brand-800 disabled:cursor-wait disabled:opacity-60"
               >
                 {submitting ? 'Signing in…' : 'Sign in'}
                 {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
               </button>
             </form>
 
-            <div className="mt-5 flex flex-col gap-2 border-t border-[#0b1f3a]/12 pt-4 text-[12px] text-[#3d4a5c]">
+            <div className="mt-5 flex flex-col gap-2 border-t border-dashed border-line-strong pt-4 text-[12px] text-ink-soft">
               <p>
                 New to Threadline?{' '}
-                <Link to="/register" className="font-semibold text-[#0b1f3a] underline decoration-[#c81e1e] decoration-2 underline-offset-4 hover:text-[#c81e1e]">
+                <Link
+                  to="/register"
+                  className="font-semibold text-brand-800 underline decoration-brand-300 decoration-2 underline-offset-4 hover:text-brand-600"
+                >
                   Create an account
                 </Link>
               </p>
               <p>
                 Need to confirm your email?{' '}
-                <Link to="/verify-email" className="font-semibold text-[#0b1f3a] underline decoration-[#c81e1e] decoration-2 underline-offset-4 hover:text-[#c81e1e]">
+                <Link
+                  to="/verify-email"
+                  className="font-semibold text-brand-800 underline decoration-brand-300 decoration-2 underline-offset-4 hover:text-brand-600"
+                >
                   Resend the link
                 </Link>
               </p>
             </div>
 
-            <div className="mt-5 flex items-center justify-between gap-3 font-mono text-[10px] text-[#556270]">
+            <div className="mt-5 flex items-center justify-between gap-3 font-mono text-[9.5px] text-ink-muted">
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
+                  className={`h-1.5 w-1.5 ${
                     health?.status === 'ok'
-                      ? 'bg-emerald-500'
+                      ? 'bg-confirmed'
                       : health?.status === 'offline'
-                        ? 'bg-red-500'
-                        : 'bg-amber-400'
+                        ? 'bg-critical'
+                        : 'bg-inferred'
                   }`}
                 />
                 {health?.status === 'ok'
@@ -291,7 +290,7 @@ export default function LoginPage() {
                     ? 'API unreachable'
                     : 'Checking API…'}
               </span>
-              <Link to="/" className="uppercase tracking-[0.12em] hover:text-[#0b1f3a]">
+              <Link to="/" className="uppercase tracking-[0.12em] hover:text-brand-900">
                 Back to home
               </Link>
             </div>

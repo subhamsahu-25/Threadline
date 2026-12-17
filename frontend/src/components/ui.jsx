@@ -5,13 +5,13 @@ import { initials } from '../lib/format.js';
 
 const BUTTON_VARIANTS = {
   primary:
-    'bg-brand-800 text-white shadow-sm hover:bg-brand-900 active:bg-brand-950 disabled:bg-brand-800/50',
+    'bg-brand-900 text-surface hover:bg-brand-800 active:bg-brand-950 disabled:bg-brand-600 disabled:text-brand-100',
   secondary:
-    'border border-line-strong bg-white text-ink-soft shadow-sm hover:border-brand-300 hover:text-brand-800 disabled:text-ink-faint',
-  soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100 disabled:text-brand-300',
-  ghost: 'text-ink-muted hover:bg-slate-100 hover:text-ink disabled:text-ink-faint',
-  danger: 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-50',
-  dark: 'bg-ink text-white hover:bg-ink-soft disabled:opacity-50',
+    'border border-line-strong bg-surface text-ink-soft hover:border-brand-500 hover:text-brand-800 disabled:text-ink-faint',
+  soft: 'border border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100 disabled:text-brand-300',
+  ghost: 'text-ink-muted hover:bg-brand-50 hover:text-ink disabled:text-ink-faint',
+  danger: 'border border-critical/30 bg-critical/10 text-critical hover:bg-critical/15 disabled:opacity-50',
+  dark: 'bg-ink text-surface hover:bg-ink-soft disabled:opacity-50',
 };
 
 const BUTTON_SIZES = {
@@ -36,7 +36,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-semibold transition duration-150 disabled:cursor-not-allowed ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[2px] font-semibold tracking-[0.01em] transition duration-150 disabled:cursor-not-allowed ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
       {...props}
     >
       {loading ? (
@@ -56,7 +56,7 @@ export function IconButton({ label, icon: Icon, className = '', ...props }) {
       type="button"
       aria-label={label}
       title={label}
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition hover:bg-slate-100 hover:text-ink disabled:opacity-40 ${className}`}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-[2px] text-ink-muted transition hover:bg-brand-50 hover:text-ink disabled:opacity-40 ${className}`}
       {...props}
     >
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -67,7 +67,7 @@ export function IconButton({ label, icon: Icon, className = '', ...props }) {
 export function Card({ as: Tag = 'div', className = '', children, ...props }) {
   return (
     <Tag
-      className={`rounded-card border border-line bg-surface shadow-card ${className}`}
+      className={`rounded-[2px] border border-line bg-surface ${className}`}
       {...props}
     >
       {children}
@@ -80,7 +80,7 @@ export function SectionHeading({ eyebrow, title, description, action, className 
     <div className={`flex flex-wrap items-start justify-between gap-3 ${className}`}>
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
-        <h2 className="text-[17px] font-semibold leading-6">{title}</h2>
+        <h2 className="text-[19px] font-semibold leading-6">{title}</h2>
         {description && <p className="mt-1 max-w-2xl text-[13px] leading-5 text-ink-muted">{description}</p>}
       </div>
       {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
@@ -90,15 +90,15 @@ export function SectionHeading({ eyebrow, title, description, action, className 
 
 export function PageHeader({ eyebrow, title, description, actions, children }) {
   return (
-    <header className="mb-6">
+    <header className="mb-6 border-b-2 border-brand-900 pb-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 max-w-3xl">
           {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] sm:text-[30px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] sm:text-[34px]">
             {title}
           </h1>
           {description && (
-            <p className="mt-2 text-[13.5px] leading-6 text-ink-muted">{description}</p>
+            <p className="mt-2 max-w-[68ch] text-[13.5px] leading-6 text-ink-muted">{description}</p>
           )}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -109,40 +109,26 @@ export function PageHeader({ eyebrow, title, description, actions, children }) {
 }
 
 export const BADGE_TONES = {
-  slate: 'border-slate-200 bg-slate-50 text-slate-600',
+  slate: 'border-line-strong bg-canvas text-ink-muted',
   navy: 'border-brand-200 bg-brand-50 text-brand-800',
-  blue: 'border-blue-200 bg-blue-50 text-blue-700',
-  indigo: 'border-indigo-200 bg-indigo-50 text-indigo-700',
-  violet: 'border-violet-200 bg-violet-50 text-violet-700',
-  amber: 'border-amber-200 bg-amber-50 text-amber-800',
-  orange: 'border-orange-200 bg-orange-50 text-orange-800',
-  red: 'border-red-200 bg-red-50 text-red-700',
-  green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  teal: 'border-teal-200 bg-teal-50 text-teal-700',
-  sky: 'border-sky-200 bg-sky-50 text-sky-700',
-};
-
-const DOT_TONES = {
-  slate: 'bg-slate-400',
-  navy: 'bg-brand-600',
-  blue: 'bg-blue-500',
-  indigo: 'bg-indigo-500',
-  violet: 'bg-violet-500',
-  amber: 'bg-amber-500',
-  orange: 'bg-orange-500',
-  red: 'bg-red-500',
-  green: 'bg-emerald-500',
-  teal: 'bg-teal-500',
-  sky: 'bg-sky-500',
+  blue: 'border-info/30 bg-info/10 text-info',
+  indigo: 'border-brand-300 bg-brand-50 text-brand-700',
+  violet: 'border-brand-300 bg-brand-50 text-brand-700',
+  amber: 'border-inferred/30 bg-[#f6eedb] text-inferred',
+  orange: 'border-review/30 bg-[#f7e8dc] text-review',
+  red: 'border-critical/30 bg-[#f6e0dc] text-critical',
+  green: 'border-confirmed/30 bg-brand-50 text-confirmed',
+  teal: 'border-confirmed/30 bg-confirmed/10 text-confirmed',
+  sky: 'border-info/30 bg-info/10 text-info',
 };
 
 export function Badge({ tone = 'slate', dot = false, className = '', children, title }) {
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] ${BADGE_TONES[tone] || BADGE_TONES.slate} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.08em] ${BADGE_TONES[tone] || BADGE_TONES.slate} ${className}`}
     >
-      {dot && <span className={`h-1.5 w-1.5 rounded-full ${DOT_TONES[tone] || DOT_TONES.slate}`} />}
+      {dot && <span className="h-1.5 w-1.5 bg-current" />}
       {children}
     </span>
   );
@@ -150,11 +136,11 @@ export function Badge({ tone = 'slate', dot = false, className = '', children, t
 
 const AVATAR_TONES = [
   'bg-brand-100 text-brand-800',
-  'bg-emerald-100 text-emerald-800',
-  'bg-amber-100 text-amber-900',
-  'bg-violet-100 text-violet-800',
-  'bg-rose-100 text-rose-800',
-  'bg-sky-100 text-sky-800',
+  'bg-[#e8e1cf] text-[#5b4a1d]',
+  'bg-[#dbe5ea] text-[#2c4e61]',
+  'bg-[#e6dfe9] text-[#56405f]',
+  'bg-[#f0dfd9] text-[#7a3a2c]',
+  'bg-[#dce7df] text-brand-700',
 ];
 
 export function Avatar({ name = '?', size = 'md', className = '', title }) {
@@ -188,7 +174,7 @@ export function LoadingBlock({ label = 'Loading', rows = 3, className = '' }) {
   return (
     <div className={`space-y-3 ${className}`} role="status" aria-label={label}>
       {Array.from({ length: rows }).map((_, index) => (
-        <div key={index} className="rounded-card border border-line bg-surface p-5">
+        <div key={index} className="rounded-[2px] border border-line bg-surface p-5">
           <div className="skeleton mb-3 h-3 w-24" />
           <div className="skeleton mb-2 h-4 w-3/4" />
           <div className="skeleton h-3 w-1/2" />
@@ -201,7 +187,7 @@ export function LoadingBlock({ label = 'Loading', rows = 3, className = '' }) {
 export function LoadingScreen({ label = 'Preparing your workspace' }) {
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-ink-muted">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-white shadow-card">
+      <div className="flex h-12 w-12 items-center justify-center rounded-[2px] border-2 border-brand-900 bg-surface">
         <Spinner />
       </div>
       <p className="text-[13px]">{label}…</p>
@@ -214,14 +200,14 @@ export function ErrorState({ title = 'That did not work', error, onRetry, compac
     error?.message || (typeof error === 'string' ? error : 'The request could not be completed.');
   return (
     <div
-      className={`rounded-card border border-red-200 bg-red-50/60 ${compact ? 'p-4' : 'p-6'}`}
+      className={`rounded-[2px] border-l-2 border-l-critical bg-[#fbf1ee] ${compact ? 'p-4' : 'p-6'}`}
       role="alert"
     >
       <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-critical" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-red-900">{title}</p>
-          <p className="mt-1 text-[12.5px] leading-5 text-red-800/80">{message}</p>
+          <p className="text-[13px] font-semibold text-critical">{title}</p>
+          <p className="mt-1 text-[12.5px] leading-5 text-ink-soft">{message}</p>
           {onRetry && (
             <Button variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
               Try again
@@ -236,12 +222,12 @@ export function ErrorState({ title = 'That did not work', error, onRetry, compac
 export function EmptyState({ icon: Icon = Inbox, title, description, action, className = '' }) {
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded-card border border-dashed border-line-strong bg-white/60 px-6 py-12 text-center ${className}`}
+      className={`flex flex-col items-center justify-center rounded-[2px] border border-dashed border-line-strong bg-surface px-6 py-12 text-center ${className}`}
     >
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-white text-ink-muted shadow-sm">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-[2px] bg-canvas text-ink-muted">
         <Icon className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <h2 className="text-[17px] font-semibold">{title}</h2>
       {description && <p className="mt-1 max-w-md text-[12.5px] leading-5 text-ink-muted">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -317,7 +303,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-6">
       <div
-        className="absolute inset-0 bg-[#081422]/55 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-[#071c17]/55"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) onClose?.();
         }}
@@ -329,11 +315,11 @@ export function Modal({ open, onClose, title, description, children, footer, siz
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative z-10 flex max-h-[92vh] w-full animate-fade-up flex-col rounded-t-2xl border border-line bg-surface shadow-lift outline-none sm:rounded-2xl ${sizes[size]}`}
+        className={`relative z-10 flex max-h-[92vh] w-full animate-fade-up flex-col rounded-[2px] border border-brand-900 bg-surface outline-none ${sizes[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
-            <h2 id={titleId} className="text-[16px] font-semibold leading-6">
+            <h2 id={titleId} className="text-[19px] font-semibold leading-6">
               {title}
             </h2>
             {description && <p className="mt-1 text-[12.5px] leading-5 text-ink-muted">{description}</p>}
@@ -342,7 +328,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
         </div>
         <div className="scroll-safe flex-1 overflow-y-auto px-5 py-5">{children}</div>
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-slate-50/70 px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas px-5 py-3.5">
             {footer}
           </div>
         )}
@@ -374,7 +360,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
   return createPortal(
     <div className="fixed inset-0 z-[70]">
       <div
-        className="absolute inset-0 bg-[#081422]/50 backdrop-blur-[1px]"
+        className="absolute inset-0 bg-[#071c17]/50"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -384,11 +370,11 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-surface shadow-drawer outline-none sm:w-[92vw] ${width} animate-slide-in`}
+        className={`absolute inset-y-0 right-0 flex w-full flex-col border-l-2 border-brand-900 bg-surface outline-none sm:w-[92vw] ${width} animate-slide-in`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <h2 id={titleId} className="truncate text-[16px] font-semibold">
+            <h2 id={titleId} className="truncate text-[19px] font-semibold">
               {title}
             </h2>
             {subtitle && <p className="mt-0.5 text-[12.5px] text-ink-muted">{subtitle}</p>}
@@ -396,7 +382,7 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
           <IconButton label="Close evidence panel" icon={X} onClick={onClose} />
         </div>
         <div className="scroll-safe flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer && <div className="border-t border-line bg-slate-50/70 px-5 py-3 sm:px-6">{footer}</div>}
+        {footer && <div className="border-t border-line bg-canvas px-5 py-3 sm:px-6">{footer}</div>}
       </aside>
     </div>,
     document.body,
@@ -405,14 +391,14 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
 
 export function ProgressBar({ value = 0, tone = 'brand', className = '', label }) {
   const tones = {
-    brand: 'bg-brand-600',
-    green: 'bg-emerald-600',
-    amber: 'bg-amber-500',
-    red: 'bg-red-500',
+    brand: 'bg-brand-700',
+    green: 'bg-confirmed',
+    amber: 'bg-inferred',
+    red: 'bg-critical',
   };
   return (
     <div
-      className={`h-1.5 w-full overflow-hidden rounded-full bg-slate-100 ${className}`}
+      className={`h-1.5 w-full overflow-hidden rounded-[2px] bg-line ${className}`}
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
@@ -420,7 +406,7 @@ export function ProgressBar({ value = 0, tone = 'brand', className = '', label }
       aria-label={label}
     >
       <div
-        className={`h-full rounded-full transition-all duration-500 ${tones[tone] || tones.brand}`}
+        className={`h-full rounded-[2px] transition-all duration-500 ${tones[tone] || tones.brand}`}
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />
     </div>
@@ -428,55 +414,40 @@ export function ProgressBar({ value = 0, tone = 'brand', className = '', label }
 }
 
 export function ReadinessRing({ score = 0, size = 128, label = 'readiness' }) {
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
   const hasScore = typeof score === 'number' && Number.isFinite(score);
-  const tone = !hasScore ? '#94a3b8' : score >= 80 ? '#15803d' : score >= 60 ? '#d97706' : '#dc2626';
-  const offset = hasScore
-    ? circumference * (1 - Math.min(100, Math.max(0, score)) / 100)
-    : circumference;
+  const tone = !hasScore
+    ? 'border-line-strong text-ink-muted'
+    : score >= 80
+      ? 'border-confirmed text-confirmed'
+      : score >= 60
+        ? 'border-inferred text-inferred'
+        : 'border-critical text-critical';
   return (
     <div
-      className="relative inline-flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`${label}: ${hasScore ? `${score} out of 100` : 'not scored'}`}
+      className={`inline-flex shrink-0 flex-col items-center justify-center border-2 bg-surface px-5 py-4 ${tone}`}
+      style={{ minWidth: Math.min(size, 148) }}
     >
-      <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle cx="64" cy="64" r={radius} fill="none" stroke="#e7ecf2" strokeWidth="9" />
-        <circle
-          cx="64"
-          cy="64"
-          r={radius}
-          fill="none"
-          stroke={tone}
-          strokeWidth="9"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="transition-all duration-700"
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-display text-[30px] font-semibold leading-none text-ink">
-          {hasScore ? score : '—'}
-        </span>
-        <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted">
-          {label}
-        </span>
-      </div>
+      <span className="font-mono text-[9px] uppercase tracking-[0.14em] opacity-80">{label}</span>
+      <span className="mt-1 font-display text-[32px] font-semibold leading-none">
+        {hasScore ? score : '—'}
+        <span className="ml-0.5 font-mono text-[11px] font-normal opacity-70">/100</span>
+      </span>
     </div>
   );
 }
 
 export function Stat({ label, value, hint, icon: Icon, tone = 'text-ink', className = '' }) {
   return (
-    <div className={`rounded-lg border border-line bg-white px-3.5 py-3 ${className}`}>
+    <div className={`border-t border-line px-1 py-2.5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+        <p className="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-ink-muted">
           {label}
         </p>
         {Icon && <Icon className="h-3.5 w-3.5 text-ink-faint" aria-hidden="true" />}
       </div>
-      <p className={`mt-1.5 font-display text-2xl font-semibold leading-none ${tone}`}>{value}</p>
+      <p className={`mt-1.5 font-display text-[26px] font-semibold leading-none ${tone}`}>{value}</p>
       {hint && <p className="mt-1.5 text-[11.5px] leading-4 text-ink-muted">{hint}</p>}
     </div>
   );
@@ -487,14 +458,17 @@ export function Field({ label, hint, error, htmlFor, required, children, classNa
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={id} className="mb-1.5 block text-[12px] font-semibold text-ink-soft">
+        <label
+          htmlFor={id}
+          className="mb-1.5 block font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink-muted"
+        >
           {label}
-          {required && <span className="ml-0.5 text-red-500">*</span>}
+          {required && <span className="ml-0.5 text-critical">*</span>}
         </label>
       )}
       {children}
       {error ? (
-        <p className="mt-1.5 text-[11.5px] text-red-600">{error}</p>
+        <p className="mt-1.5 text-[11.5px] text-critical">{error}</p>
       ) : (
         hint && <p className="mt-1.5 text-[11.5px] leading-4 text-ink-muted">{hint}</p>
       )}
@@ -503,10 +477,10 @@ export function Field({ label, hint, error, htmlFor, required, children, classNa
 }
 
 export const inputClass =
-  'h-9 w-full rounded-md border border-line-strong bg-white px-3 text-[13px] text-ink placeholder:text-ink-faint transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-ink-muted';
+  'h-9 w-full rounded-[2px] border border-line-strong bg-surface px-3 text-[13px] text-ink placeholder:text-ink-faint transition focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-canvas disabled:text-ink-muted';
 
 export const textareaClass =
-  'w-full rounded-md border border-line-strong bg-white px-3 py-2.5 text-[13px] leading-5 text-ink placeholder:text-ink-faint transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-slate-50';
+  'w-full rounded-[2px] border border-line-strong bg-surface px-3 py-2.5 text-[13px] leading-5 text-ink placeholder:text-ink-faint transition focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 disabled:cursor-not-allowed disabled:bg-canvas';
 
 export function Input({ className = '', ...props }) {
   return <input className={`${inputClass} ${className}`} {...props} />;
@@ -517,8 +491,13 @@ export function Textarea({ className = '', ...props }) {
 }
 
 export function Select({ className = '', children, ...props }) {
+  const hasWidth = /(^|\s)!?w-/.test(className);
+  const base = inputClass.replace('w-full ', '');
   return (
-    <select className={`${inputClass} cursor-pointer pr-8 ${className}`} {...props}>
+    <select
+      className={`${base} ${hasWidth ? '' : 'w-full'} cursor-pointer pr-8 ${className}`}
+      {...props}
+    >
       {children}
     </select>
   );
@@ -546,7 +525,7 @@ export function SearchInput({ value, onChange, placeholder = 'Search', className
 export function SegmentedControl({ options, value, onChange, label = 'Filter' }) {
   return (
     <div
-      className="flex flex-wrap gap-1 rounded-lg border border-line bg-white p-1"
+      className="flex flex-wrap overflow-hidden rounded-[2px] border border-line-strong bg-surface"
       role="group"
       aria-label={label}
     >
@@ -558,17 +537,17 @@ export function SegmentedControl({ options, value, onChange, label = 'Filter' })
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option.value)}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition ${
+            className={`inline-flex h-8 items-center gap-1.5 border-r border-line px-3 text-[12px] font-medium transition last:border-r-0 ${
               active
-                ? 'bg-brand-800 text-white shadow-sm'
-                : 'text-ink-muted hover:bg-slate-100 hover:text-ink'
+                ? 'bg-brand-900 text-surface'
+                : 'text-ink-muted hover:bg-brand-50 hover:text-ink'
             }`}
           >
             {option.label}
             {option.count !== undefined && (
               <span
-                className={`rounded px-1 font-mono text-[10px] ${
-                  active ? 'bg-white/15 text-white' : 'bg-slate-100 text-ink-muted'
+                className={`px-1 font-mono text-[10px] ${
+                  active ? 'bg-surface text-brand-900' : 'bg-canvas text-ink-muted'
                 }`}
               >
                 {option.count}

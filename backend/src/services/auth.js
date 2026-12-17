@@ -118,7 +118,7 @@ export async function rotateRefreshToken(rawToken) {
       expiresAt: { $gt: new Date() },
     },
     { $set: { refreshTokenHash: next.hash, lastSeenAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   );
 
   if (!rotated) {

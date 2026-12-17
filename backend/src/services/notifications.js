@@ -9,6 +9,7 @@ const KIND_WORDS = {
   missing_owner: 'Ownership gap',
   open_question: 'Open question',
   conflict: 'Conflicting statements',
+  recipient_question: 'Incoming question',
 };
 
 export function leadIds(project) {
@@ -174,33 +175,37 @@ function clarificationNotice({ type, clarification, project, viewer, isLead }) {
   if (!clarification) return null;
   const isAssignee = String(clarification.askedOf) === String(viewer._id);
   const isAsker = String(clarification.askedBy) === String(viewer._id);
+  const isRecipientQuestion = clarification.kind === 'recipient_question';
+  const isAnswerer =
+    Array.isArray(clarification.answerers) &&
+    clarification.answerers.some((id) => String(id) === String(viewer._id));
   const href = `/projects/${project._id}/questions`;
   const kind = KIND_WORDS[clarification.kind] || 'Question';
 
   switch (type) {
     case 'clarification.asked':
-      if (!isAssignee) return null;
+      if (!isAssignee && !(isRecipientQuestion && isAnswerer)) return null;
       return {
         title: 'A question needs your answer',
         detail: `${kind} · ${project.name}`,
         href,
       };
     case 'clarification.answered':
-      if (!isAsker && !isLead) return null;
+      if (!isAsker && !isLead && !(isRecipientQuestion && isAnswerer)) return null;
       return {
         title: isAsker ? 'Your question was answered' : 'A question was answered',
         detail: `${kind} · ${project.name}`,
         href,
       };
     case 'clarification.declined':
-      if (!isAsker && !isLead) return null;
+      if (!isAsker && !isLead && !(isRecipientQuestion && isAnswerer)) return null;
       return {
         title: isAsker ? 'Your question was declined' : 'A question was declined',
         detail: `${kind} · ${project.name}`,
         href,
       };
     case 'clarification.closed':
-      if (!isAsker && !isLead) return null;
+      if (!isAsker && !isLead && !(isRecipientQuestion && isAnswerer)) return null;
       return {
         title: isAsker
           ? 'Your question was closed because the person left the project'
@@ -268,7 +273,7 @@ export async function listNotifications({ user, limit = 50 }) {
       : [],
     clarificationIds.length
       ? Clarification.find({ _id: { $in: clarificationIds } })
-          .select('askedBy askedOf kind status project')
+          .select('askedBy askedOf answerers kind status project')
           .lean()
       : [],
     sourceIds.length
